@@ -97,7 +97,7 @@ public class InventoryClickListener implements Listener {
             if (prevPageMat != null && clickedItem.getType() == prevPageMat && clickedDisplayName.equals(prevPageName)) {
                 if (currentPage > 1) {
                     guiManager.openMailboxGUI(player, mailOwnerUUID, currentPage - 1);
-                    configManager.playSound(player, "gui_click_button");
+                    configManager.playSound(player, "gui_page");
                 }
             } else if (nextPageMat != null && clickedItem.getType() == nextPageMat && clickedDisplayName.equals(nextPageName)) {
                 List<Mail> mails = mailManager.getPlayerMails(mailOwnerUUID);
@@ -106,7 +106,7 @@ public class InventoryClickListener implements Listener {
                 int totalPages = Math.max(1, (int) Math.ceil((double) mails.size() / itemsPerPage));
                 if (currentPage < totalPages) {
                     guiManager.openMailboxGUI(player, mailOwnerUUID, currentPage + 1);
-                    configManager.playSound(player, "gui_click_button");
+                    configManager.playSound(player, "gui_page");
                 }
             } else if (closeMat != null && clickedItem.getType() == closeMat && clickedDisplayName.equals(closeName)) {
                 player.closeInventory();
@@ -141,8 +141,6 @@ public class InventoryClickListener implements Listener {
                         configManager.playSound(player, "action_error");
                         return;
                     }
-                    configManager.playSound(player, "gui_click_mail");
-
                     if (event.getClick() == ClickType.LEFT) { // Répondre
                         if (mail.getSenderUUID().equals(player.getUniqueId())) {
                             player.sendMessage(configManager.getMessage("reply_cannot_self"));

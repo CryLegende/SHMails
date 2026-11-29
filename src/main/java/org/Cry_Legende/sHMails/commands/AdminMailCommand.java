@@ -113,18 +113,19 @@ public class AdminMailCommand implements CommandExecutor, TabCompleter {
                 if (plugin.isSpying(spyUUID)) {
                     plugin.removeSpy(spyUUID);
                     playerSender.sendMessage(configManager.getMessage("admin_spy_off"));
+                    configManager.playSound(playerSender, "spy_off");
                 } else {
                     plugin.addSpy(spyUUID);
                     playerSender.sendMessage(configManager.getMessage("admin_spy_on"));
+                    configManager.playSound(playerSender, "spy_on");
                 }
-                configManager.playSound(playerSender, "gui_click_button");
                 break;
 
             case "reload":
                 if (plugin.reload(sender)) {
                     sender.sendMessage(configManager.getMessage("admin_config_reloaded"));
                     sender.sendMessage(configManager.getMessage("admin_reload_note"));
-                    if (playerSender != null) configManager.playSound(playerSender, "gui_click_button");
+                    if (playerSender != null) configManager.playSound(playerSender, "reload");
                     plugin.getLogger().info("Configuration reloaded by " + sender.getName());
                 }
                 break;

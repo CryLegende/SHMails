@@ -177,7 +177,7 @@ public class ConfigManager {
 
     public void playSound(Player player, String soundKey) {
         String soundString = config.getString("sounds." + soundKey, "");
-        if (player == null || !player.isOnline() || soundString == null || soundString.isEmpty()) {
+        if (player == null || !player.isOnline() || soundString == null || soundString.isBlank() || soundString.trim().equalsIgnoreCase("none")) {
             return;
         }
         try {

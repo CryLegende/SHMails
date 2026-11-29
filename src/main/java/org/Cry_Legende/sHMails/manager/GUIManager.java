@@ -69,8 +69,6 @@ public class GUIManager {
             return;
         }
 
-        configManager.playSound(viewer, "gui_open");
-
         Runnable render = () -> {
             List<Mail> mails = mailManager.getPlayerMails(mailOwnerUUID);
 

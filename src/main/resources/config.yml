@@ -44,18 +44,30 @@ date_format: "dd/MM/yyyy 'à' HH:mm"
 # Type de stockage: "yaml" ou "sqlite"
 storage_type: "sqlite"
 
-# Configuration des sons
+# Configuration des sons : NOM_DU_SON;volume;hauteur (vide ou none = aucun son)
 sounds:
-  mail_sent: "ENTITY_PLAYER_LEVELUP;1.0;1.2"
-  mail_received: "ENTITY_EXPERIENCE_ORB_PICKUP;1.0;1.0"
-  mail_deleted: "ENTITY_ITEM_BREAK;1.0;0.8"
-  reply_mode_enter: "BLOCK_NOTE_BLOCK_PLING;1.0;1.5"
-  reply_mode_cancel: "BLOCK_NOTE_BLOCK_PLING;1.0;0.8"
-  gui_open: "BLOCK_CHEST_OPEN;1.0;1.0"
-  gui_close: "BLOCK_CHEST_CLOSE;1.0;1.0"
-  gui_click_button: "UI_BUTTON_CLICK;1.0;1.0"
-  gui_click_mail: "UI_BUTTON_CLICK;1.0;1.2"
-  action_error: "BLOCK_ANVIL_LAND;1.0;0.8"
+  # Mail envoyé (celui qui envoie)
+  mail_sent: "ENTITY_EXPERIENCE_ORB_PICKUP;0.35;1.2"
+  # Nouveau mail reçu, en jeu ou rappelé à la connexion (celui qui le reçoit)
+  mail_received: "BLOCK_NOTE_BLOCK_PLING;0.6;1.5"
+  # Mail supprimé, ou boîte vidée
+  mail_deleted: "ENTITY_EXPERIENCE_ORB_PICKUP;0.35;1.2"
+  # Clic sur un mail pour y répondre : ouverture du dialogue de réponse
+  reply_mode_enter: "ITEM_BOOK_PAGE_TURN;0.8;1.0"
+  # Réponse annulée
+  reply_mode_cancel: "ITEM_BOOK_PAGE_TURN;0.8;1.0"
+  # Page suivante ou précédente de la boîte (l'ouverture de la boîte par la commande ne fait aucun bruit)
+  gui_page: "ITEM_BOOK_PAGE_TURN;0.8;1.0"
+  # Bouton Fermer de la boîte
+  gui_close: "ITEM_BOOK_PAGE_TURN;0.8;1.0"
+  # Espionnage des mails allumé (/shmails spy)
+  spy_on: "UI_BUTTON_CLICK;0.25;1.0"
+  # Espionnage des mails éteint
+  spy_off: "UI_BUTTON_CLICK;0.25;0.8"
+  # Configuration rechargée (/shmails reload)
+  reload: "ENTITY_EXPERIENCE_ORB_PICKUP;0.35;1.2"
+  # Action refusée : pas la permission, joueur introuvable, boîte pleine, commande mal écrite
+  action_error: "ENTITY_VILLAGER_NO;0.6;1.0"
 
 # Réponse à un mail par dialogue natif (clients 1.21.6 et plus), à la place de « tapez votre message dans le chat ».
 # Les clients plus anciens (ou actif: false) gardent le mode réponse par chat, inchangé (« cancel » pour annuler).
