@@ -3,6 +3,7 @@ version: '${project.version}'
 main: org.Cry_Legende.sHMails.SHMails
 api-version: '1.20'
 author: Cry_Legende
+description: "Boîte aux lettres en jeu (/mail) : envoi, réponse, notification à la connexion et outils staff."
 # ViaVersion : version du client pour la réponse par dialogue. SHNetwork est facultatif : sans lui, les mails restent
 # dans le stockage de ce serveur comme avant.
 softdepend: [ViaVersion, SHNetwork]
