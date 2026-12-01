@@ -97,8 +97,10 @@ public class GUIManager {
             String title;
             if (!viewer.getUniqueId().equals(mailOwnerUUID)) {
                 String ownerName = plugin.getNetwork() != null ? plugin.getNetwork().nameOf(mailOwnerUUID, null) : mailOwner.getName();
-                title = configManager.getAdminGuiTitlePrefix() + (ownerName != null ? ownerName : "Inconnu") +
-                    " (" + finalPage + "/" + totalPages + ")";
+                title = configManager.getAdminGuiTitlePrefix()
+                    + (ownerName != null ? ownerName : configManager.getRawMessage("messages.unknown_name"))
+                    + configManager.getRawMessage("messages.admin_mails_view_title_pages",
+                        "%page%", String.valueOf(finalPage), "%max_pages%", String.valueOf(totalPages));
             } else {
                 title = configManager.getGuiTitle(finalPage, totalPages);
             }
@@ -179,7 +181,7 @@ public class GUIManager {
         }
 
         String name = configManager.getRawMessage(mailItemBaseKey + ".name",
-            "%sender%", mail.getSenderName() != null ? mail.getSenderName() : "Inconnu"
+            "%sender%", mail.getSenderName() != null ? mail.getSenderName() : configManager.getRawMessage("messages.unknown_name")
         );
 
         List<String> baseLoreConfig = configManager.getFormattedLore(mailItemBaseKey + ".lore",
@@ -188,9 +190,11 @@ public class GUIManager {
         );
 
         List<String> finalLore = new ArrayList<>();
+        // Ligne du texte du mail : retrait et couleur de gui.mail_item.message_line (%line% = la ligne)
+        String messageLine = configManager.getRawLine(mailItemBaseKey + ".message_line", "  &f%line%");
         List<String> formattedMessageLines = mailManager.formatMessageForLore(mail.getMessage())
             .stream()
-            .map(line -> ChatUtils.color("  &f" + line)) // Préfixe pour l'indentation/couleur
+            .map(line -> ChatUtils.color(messageLine.replace("%line%", line)))
             .collect(Collectors.toList());
 
         for (String loreLineFromConfig : baseLoreConfig) {

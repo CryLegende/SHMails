@@ -1,10 +1,9 @@
 package org.Cry_Legende.sHMails.manager;
 
+import org.Cry_Legende.sHMails.NomsJeu;
 import org.Cry_Legende.sHMails.SHMails;
 import org.Cry_Legende.sHMails.utils.ChatUtils;
 import org.bukkit.Material;
-import org.bukkit.NamespacedKey;
-import org.bukkit.Registry;
 import org.bukkit.Sound;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.FileConfiguration;
@@ -13,12 +12,8 @@ import org.bukkit.entity.Player;
 
 import java.io.File;
 import java.io.IOException;
-import java.io.InputStreamReader;
-import java.io.Reader;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.stream.Collectors;
 
 public class ConfigManager {
@@ -32,20 +27,17 @@ public class ConfigManager {
 
     public ConfigManager(SHMails plugin) {
         this.plugin = plugin;
-        plugin.saveDefaultConfig();
-        plugin.reloadConfig();
-        this.config = plugin.getConfig();
+        this.config = plugin.loadSettings();
         loadMessages();
     }
 
     /**
-     * Applique un config.yml et un messages.yml déjà lus et validés (rechargement). Rien n'est lu ici : un fichier
-     * invalide a été refusé avant.
+     * Relit config.yml et messages.yml, déjà validés (rechargement) : un fichier invalide a été refusé avant. Les options
+     * nouvelles du jar y sont ajoutées.
      */
-    public void reload(FileConfiguration newMessages) {
-        plugin.reloadConfig();
-        this.config = plugin.getConfig();
-        applyMessages(newMessages);
+    public void reload() {
+        this.config = plugin.loadSettings();
+        loadMessages();
     }
 
     private void loadMessages() {
@@ -54,7 +46,7 @@ public class ConfigManager {
             plugin.saveResource(MESSAGES_FILE, false);
             migrateMessagesFromConfig(file);
         }
-        applyMessages(YamlConfiguration.loadConfiguration(file));
+        this.messages = plugin.loadYaml(MESSAGES_FILE);
     }
 
     /**
@@ -84,16 +76,6 @@ public class ConfigManager {
         } catch (IOException e) {
             plugin.getLogger().warning("messages.yml créé sans les textes de config.yml : " + e.getMessage());
         }
-    }
-
-    /** Remplace les textes ; les clés absentes du fichier du serveur reprennent le texte du jar. */
-    private void applyMessages(FileConfiguration loaded) {
-        try (Reader defaults = new InputStreamReader(plugin.getResource(MESSAGES_FILE), StandardCharsets.UTF_8)) {
-            loaded.setDefaults(YamlConfiguration.loadConfiguration(defaults));
-        } catch (IOException | RuntimeException e) {
-            plugin.getLogger().warning("messages.yml du jar illisible : " + e.getMessage());
-        }
-        this.messages = loaded;
     }
 
     /** Un chemin « gui.* » se lit dans config.yml, tout le reste dans messages.yml (avec ou sans « messages. »). */
@@ -134,6 +116,12 @@ public class ConfigManager {
             }
         }
         return ChatUtils.color(message);
+    }
+
+    /** Texte brut de config.yml (codes couleur non traduits), ou {@code def} s'il manque. */
+    public String getRawLine(String path, String def) {
+        String value = config.getString(path);
+        return value == null ? def : value;
     }
 
     public List<String> getFormattedLore(String path, String... replacements) {
@@ -182,7 +170,7 @@ public class ConfigManager {
         }
         try {
             String[] parts = soundString.split(";");
-            Sound sound = sound(parts[0]);
+            Sound sound = NomsJeu.son(parts[0], null, null);
             if (sound == null) {
                 throw new IllegalArgumentException("unknown sound " + parts[0]);
             }
@@ -194,19 +182,14 @@ public class ConfigManager {
         }
     }
 
-    /** Son lu en config : ancien nom (ENTITY_PLAYER_LEVELUP) ou clé (minecraft:entity.player.levelup). */
-    static Sound sound(String raw) {
-        if (raw == null || raw.isBlank()) return null;
-        String s = raw.trim();
-        if (s.indexOf(':') >= 0 || s.indexOf('.') >= 0) {
-            NamespacedKey key = NamespacedKey.fromString(s.toLowerCase(Locale.ROOT));
-            return key == null ? null : Registry.SOUND_EVENT.get(key);
+    /** Mot tapé qui annule une réponse en cours (reply_cancel_words, majuscules ignorées). */
+    public boolean isReplyCancelWord(String text) {
+        for (String word : config.getStringList("reply_cancel_words")) {
+            if (word.trim().equalsIgnoreCase(text)) {
+                return true;
+            }
         }
-        try {
-            return (Sound) Sound.class.getField(s.toUpperCase(Locale.ROOT)).get(null);
-        } catch (ReflectiveOperationException | ClassCastException e) {
-            return null;
-        }
+        return false;
     }
 
     public String getGuiTitle(int page, int maxPages) {

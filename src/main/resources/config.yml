@@ -29,7 +29,7 @@
 #
 # ======================================================================== #
 
-# SHMails Configuration v1.2.0
+# SHMails Configuration v1.3.0
 
 # Préfixe utilisé dans les messages du plugin
 plugin_prefix: ""
@@ -39,6 +39,10 @@ max_mails_per_player: 30 # Nombre maximum de mails qu'un joueur peut avoir (0 po
 login_notification_delay_ticks: 60 # Délai en ticks (20 ticks = 1 seconde) avant d'afficher la notification des mails reçus
 max_message_line_length: 35 # Longueur maximale d'une ligne de message dans le lore de l'item
 date_format: "dd/MM/yyyy 'à' HH:mm"
+# Mots qui annulent une réponse en cours, tapés dans le chat ou dans le champ du dialogue (majuscules ignorées)
+reply_cancel_words:
+  - "cancel"
+  - "annuler"
 
 # Stockage des données
 # Type de stockage: "yaml" ou "sqlite"
@@ -85,6 +89,9 @@ dialogues:
   # clique un bouton du dialogue (ou Échap quand il a un bouton en bas), sinon dès qu'il tourne la caméra, se déplace ou ouvre un inventaire.
   # Un joueur déjà aveugle pour une autre raison n'est pas touché.
   aveugler-pendant-dialogues: true
+  # Largeur du texte et du champ de réponse, puis des boutons, en pixels (1 à 1024)
+  largeur: 250
+  largeur-boutons: 120
   reponse:
     titre: "&#F9C572&lRépondre à &e&l%sender%"
     corps:
@@ -92,6 +99,8 @@ dialogues:
       - ""
       - "&f%message%"
     champ: "&fVotre réponse &7(%max% caractères maximum)"
+    # Montré à la place de %message% quand le mail n'a pas de texte
+    message-vide: "(Message vide)"
     envoyer: "&a&lEnvoyer"
     annuler: "&c&lAnnuler"
     erreurs:
@@ -107,6 +116,8 @@ gui:
   mail_item:
     material: "WRITABLE_BOOK"
     name: "&7Mail de &e%sender%"
+    # Chaque ligne du texte du mail, à la place de la ligne %message% du lore (%line% = la ligne)
+    message_line: "  &f%line%"
     lore:
       - "&8Reçu le %date%"
       - ""

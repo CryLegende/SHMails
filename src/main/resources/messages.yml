@@ -24,6 +24,10 @@ admin_spy_on: "&7&l« &a&lSH &8&l» &7Vous espionnez maintenant les mails."
 admin_spy_off: "&7&l« &e&lSH &8&l» &7Vous n'espionnez plus les mails." # Changé en information &e, car c'est un état informatif.
 admin_spy_format: "&5[&dMail SPY&5] &d%sender% &e> &d%recipient% &f&l» &7%message%"
 admin_mails_view_title_prefix: "&9Mails de " # Titre de GUI, pas de préfixe chat standard.
+# Fin du titre de la boîte consultée avec /shmails view (%page% et %max_pages%)
+admin_mails_view_title_pages: " (%page%/%max_pages%)"
+# Nom montré quand celui d'un joueur est introuvable (auteur d'un mail, boîte consultée)
+unknown_name: "Inconnu"
 admin_config_reloaded: "&7&l« &a&lSH &8&l» &7Configuration de SHMails rechargée &aavec succès&7."
 admin_cleared_mails_all: "&7&l« &a&lSH &8&l» &7Tous les mails de &a%player%&7 ont été supprimés."
 admin_view_opening: "&7&l« &e&lSH &8&l» &7Ouverture de la boîte mail de &e%player%&7..."

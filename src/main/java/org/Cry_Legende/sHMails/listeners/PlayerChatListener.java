@@ -51,7 +51,7 @@ public class PlayerChatListener implements Listener {
         if (!player.isOnline()) return;
         UUID playerId = player.getUniqueId();
 
-        if (messageContent.equalsIgnoreCase("cancel") || messageContent.equalsIgnoreCase("annuler")) {
+        if (configManager.isReplyCancelWord(messageContent)) {
             player.sendMessage(configManager.getMessage("reply_cancelled"));
             configManager.playSound(player, "reply_mode_cancel");
             return;

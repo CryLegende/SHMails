@@ -54,8 +54,8 @@ public final class ReplyDialogs {
     private static final String ACTION_OK = "ok";
     private static final String ACTION_CANCEL = "cancel";
 
-    private static final int WIDTH = 250;
-    private static final int BUTTON_WIDTH = 120;
+    private static final int DEFAULT_WIDTH = 250;
+    private static final int DEFAULT_BUTTON_WIDTH = 120;
     /** Limite d'un message de chat Minecraft : la même pour une réponse. */
     private static final int MAX_LENGTH = 256;
     private static final long DEFAULT_TTL_SECONDS = 300L;
@@ -149,23 +149,24 @@ public final class ReplyDialogs {
         placeholders.put("date", Component.text(mails.formatDate(state.mailTimestamp())));
         // Le texte du mail est celui d'un joueur : affiché tel quel, jamais interprété (pas de codes couleur).
         placeholders.put("message", Component.text(state.mailMessage() == null || state.mailMessage().isEmpty()
-                ? "(Message vide)" : state.mailMessage()));
+                ? text("dialogues.reponse.message-vide", "(Message vide)") : state.mailMessage()));
         placeholders.put("max", Component.text(String.valueOf(MAX_LENGTH)));
 
+        int width = width("dialogues.largeur", DEFAULT_WIDTH);
         List<DialogBody> body = new ArrayList<>();
         String title = text("dialogues.reponse.titre", "&lRépondre");
         if (!title.isBlank()) {
-            body.add(DialogBody.plainMessage(render(title, placeholders), WIDTH));
+            body.add(DialogBody.plainMessage(render(title, placeholders), width));
         }
         if (error != null) {
-            body.add(DialogBody.plainMessage(error, WIDTH));
+            body.add(DialogBody.plainMessage(error, width));
         }
         for (String line : texts("dialogues.reponse.corps")) {
-            body.add(DialogBody.plainMessage(render(line, placeholders), WIDTH));
+            body.add(DialogBody.plainMessage(render(line, placeholders), width));
         }
 
         DialogInput input = DialogInput.text(INPUT, render(text("dialogues.reponse.champ", "&fVotre réponse"), placeholders))
-                .width(WIDTH)
+                .width(width)
                 .maxLength(MAX_LENGTH)
                 .initial(prefill == null ? "" : prefill)
                 .build();
@@ -187,7 +188,7 @@ public final class ReplyDialogs {
     private ActionButton button(String label, Pending state, String action, Map<String, Component> placeholders) {
         Key key = Key.key(NAMESPACE, KIND + "/" + state.token() + "/" + action);
         return ActionButton.builder(render(label, placeholders))
-                .width(BUTTON_WIDTH)
+                .width(width("dialogues.largeur-boutons", DEFAULT_BUTTON_WIDTH))
                 .action(DialogAction.customClick(key, null))
                 .build();
     }
@@ -195,6 +196,11 @@ public final class ReplyDialogs {
     private String text(String path, String def) {
         String value = plugin.getConfig().getString(path);
         return value == null ? def : value;
+    }
+
+    /** Largeur lue en config.yml, dans les bornes acceptées par le client (1 à 1024). */
+    private int width(String path, int def) {
+        return Math.max(1, Math.min(1024, plugin.getConfig().getInt(path, def)));
     }
 
     private List<String> texts(String path) {
@@ -298,7 +304,7 @@ public final class ReplyDialogs {
 
         String content = rawText == null ? "" : rawText.trim();
         // Bouton Annuler (ou Échap), ou mot-clé d'annulation tapé dans le champ comme dans le chat.
-        if (ACTION_CANCEL.equals(action) || content.equalsIgnoreCase("cancel") || content.equalsIgnoreCase("annuler")) {
+        if (ACTION_CANCEL.equals(action) || config.isReplyCancelWord(content)) {
             safeClose(player);
             player.sendMessage(config.getMessage("reply_cancelled"));
             config.playSound(player, "reply_mode_cancel");

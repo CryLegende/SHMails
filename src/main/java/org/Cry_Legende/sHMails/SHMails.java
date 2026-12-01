@@ -24,6 +24,9 @@ import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
 import java.text.SimpleDateFormat;
 import java.time.Duration;
@@ -40,6 +43,8 @@ public class SHMails extends JavaPlugin {
 
     private static SHMails instance;
     private ConfigManager configManager;
+    /** config.yml lu par FichierConfig (rendu par getConfig()). */
+    private volatile YamlConfiguration settings;
     private MailManager mailManager;
     private GUIManager guiManager;
     private DatabaseManager databaseManager;
@@ -174,10 +179,39 @@ public class SHMails extends JavaPlugin {
                 "%error%", error.length() > 160 ? error.substring(0, 160) + "..." : error));
             return false;
         }
-        configManager.reload(newMessages);
+        configManager.reload();
         blindness.setEnabled(getConfig().getBoolean("dialogues.aveugler-pendant-dialogues", true));
         mailManager.reloadDateFormat();
         return true;
+    }
+
+    @Override
+    public FileConfiguration getConfig() {
+        return settings != null ? settings : super.getConfig();
+    }
+
+    /** Relit config.yml : les options nouvelles du jar y sont ajoutées, les valeurs du serveur ne changent pas. */
+    public FileConfiguration loadSettings() {
+        settings = loadYaml("config.yml");
+        return settings;
+    }
+
+    /**
+     * Lit un fichier YAML du dossier du plugin et y ajoute les options nouvelles du jar. Un fichier illisible donne une
+     * configuration vide dont les valeurs viennent du jar ; /shmails reload vérifie les fichiers avant d'en arriver là.
+     */
+    public YamlConfiguration loadYaml(String name, String... contents) {
+        try {
+            return FichierConfig.charger(this, name, contents);
+        } catch (IOException | InvalidConfigurationException e) {
+            getLogger().severe(name + " illisible, valeurs du jar utilisées : " + e.getMessage());
+            YamlConfiguration empty = new YamlConfiguration();
+            InputStream jar = getResource(name);
+            if (jar != null) {
+                empty.setDefaults(YamlConfiguration.loadConfiguration(new InputStreamReader(jar, StandardCharsets.UTF_8)));
+            }
+            return empty;
+        }
     }
 
     private void registerListeners() {
