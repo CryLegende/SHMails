@@ -117,9 +117,7 @@ public final class ReplyDialogs {
             return false;
         }
         // Un éventuel mode réponse par chat resté en attente ne doit pas intercepter la suite.
-        plugin.replyingToOriginalMailId.remove(player.getUniqueId());
-        plugin.replyingToSenderUUID.remove(player.getUniqueId());
-        plugin.replyingToSenderName.remove(player.getUniqueId());
+        plugin.chatReplies.remove(player.getUniqueId());
         return true;
     }
 

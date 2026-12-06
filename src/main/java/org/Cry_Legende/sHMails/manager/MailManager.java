@@ -10,30 +10,49 @@ import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
-import org.bukkit.scheduler.BukkitRunnable;
 
 import java.io.File;
 import java.io.IOException;
+import java.sql.SQLException;
 import java.text.SimpleDateFormat;
-import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.stream.Collectors;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.Date;
+import java.util.List;
+import java.util.UUID;
+import java.util.logging.Level;
+import java.util.regex.Pattern;
 
+/**
+ * Boîtes aux lettres : envoi, suppression, chargement.
+ * <p>
+ * Stockage local (sans SHNetwork) : la mémoire fait foi ({@link MailboxCache}) et n'est modifiée que sur le fil principal ;
+ * chaque modification est ensuite écrite par le fil de stockage ({@link StorageThread}), qui fait aussi toutes les
+ * lectures, dans l'ordre des demandes. Aucune lecture ni écriture de SQLite ou des fichiers sur le fil principal.
+ * <p>
+ * Mode réseau : tout passe par {@link NetworkMails}.
+ */
 public class MailManager {
+
+    /** Découpe aux espaces, sauf à l'intérieur de guillemets. */
+    private static final Pattern WORD_SPLIT = Pattern.compile(" (?=([^\"]*\"[^\"]*\")*[^\"]*$)");
 
     private final SHMails plugin;
     private final ConfigManager configManager;
+    /** Null en stockage YAML (ou si la base SQLite n'a pas pu s'ouvrir). */
     private final DatabaseManager databaseManager;
-    private final Map<UUID, List<Mail>> mailCache = new ConcurrentHashMap<>();
+    private final StorageThread storage;
+    private final MailboxCache cache = new MailboxCache();
     // Motif de date_format, relu au reload ; un SimpleDateFormat n'est pas partageable entre threads, il est créé à l'usage
     private volatile String datePattern;
-    // Non nul seulement avec SHNetwork : les boîtes sont alors dans la base partagée et mailCache n'est pas utilisé
-    private NetworkMails network;
+    // Non nul seulement avec SHNetwork : les boîtes sont alors dans la base partagée et le cache local n'est pas utilisé
+    private volatile NetworkMails network;
 
     public MailManager(SHMails plugin) {
         this.plugin = plugin;
         this.configManager = plugin.getConfigManager();
         this.databaseManager = plugin.getDatabaseManager();
+        this.storage = new StorageThread("SHMails-stockage", plugin.getLogger());
         this.datePattern = configManager.getDateFormat();
     }
 
@@ -46,19 +65,27 @@ public class MailManager {
         this.network = network;
     }
 
+    /** Arrêt du plugin : termine les lectures et écritures déjà demandées. */
+    public void stop() {
+        if (!storage.stop(10)) {
+            plugin.getLogger().warning("Des écritures de mails n'ont pas pu être terminées à l'arrêt.");
+        }
+    }
+
     /**
-     * Boîte du joueur. En mode réseau, la boîte en mémoire : vide tant qu'elle n'est pas chargée depuis la base
-     * (voir {@link #loadPlayerDataAsync}), jamais de lecture en base sur le fil appelant.
+     * Boîte du joueur en mémoire : vide tant qu'elle n'est pas chargée (voir {@link #loadPlayerDataAsync}), jamais de
+     * lecture du stockage sur le fil appelant. Liste à ne modifier que par les méthodes de cette classe.
      */
     public List<Mail> getPlayerMails(UUID playerUUID) {
-        if (network != null) {
-            return network.mails(playerUUID);
+        NetworkMails net = network;
+        if (net != null) {
+            return net.mails(playerUUID);
         }
-        return mailCache.computeIfAbsent(playerUUID, this::loadPlayerDataFromSource);
+        return cache.get(playerUUID);
     }
 
     public void sendMail(UUID senderUUID, String senderName, UUID recipientUUID, String messageContent) {
-        sendMail(senderUUID, senderName, recipientUUID, messageContent, null);
+        sendMail(senderUUID, senderName, recipientUUID, messageContent, (Runnable) null);
     }
 
     /**
@@ -66,39 +93,45 @@ public class MailManager {
      *                      messages quand ce serveur ne connaît pas le joueur), sinon null
      */
     public void sendMail(UUID senderUUID, String senderName, UUID recipientUUID, String recipientName, String messageContent, Runnable onDelivered) {
-        if (network != null) {
-            network.send(senderUUID, senderName, recipientUUID, recipientName, messageContent, onDelivered);
+        NetworkMails net = network;
+        if (net != null) {
+            net.send(senderUUID, senderName, recipientUUID, recipientName, messageContent, onDelivered);
             return;
         }
         sendMail(senderUUID, senderName, recipientUUID, messageContent, onDelivered);
     }
 
     /**
-     * La boîte du destinataire est chargée hors du thread principal, puis le mail est remis sur le thread principal :
-     * les listes du cache ne sont modifiées que là (elles ne sont pas synchronisées).
+     * La boîte du destinataire est chargée par le fil de stockage si elle n'est pas en mémoire, puis le mail est remis
+     * sur le fil principal.
      *
-     * @param onDelivered lancé sur le thread principal une fois le mail remis, jamais si la boîte est pleine (peut être null)
+     * @param onDelivered lancé sur le fil principal une fois le mail remis, jamais si la boîte est pleine (peut être null)
      */
     public void sendMail(UUID senderUUID, String senderName, UUID recipientUUID, String messageContent, Runnable onDelivered) {
-        if (network != null) {
-            network.send(senderUUID, senderName, recipientUUID, null, messageContent, onDelivered);
+        NetworkMails net = network;
+        if (net != null) {
+            net.send(senderUUID, senderName, recipientUUID, null, messageContent, onDelivered);
             return;
         }
-        new BukkitRunnable() {
-            @Override
-            public void run() {
-                List<Mail> loaded = getPlayerMails(recipientUUID);
-                if (!plugin.isEnabled()) return;
-                Bukkit.getScheduler().runTask(plugin, () ->
-                    deliver(senderUUID, senderName, recipientUUID, messageContent, loaded, onDelivered));
-            }
-        }.runTaskAsynchronously(plugin);
+        loadPlayerDataAsync(recipientUUID,
+            () -> deliver(senderUUID, senderName, recipientUUID, messageContent, onDelivered),
+            () -> {
+                Player sender = Bukkit.getPlayer(senderUUID);
+                if (sender != null && sender.isOnline()) {
+                    sender.sendMessage(configManager.getMessage("error_occurred"));
+                    configManager.playSound(sender, "action_error");
+                }
+            });
     }
 
-    private void deliver(UUID senderUUID, String senderName, UUID recipientUUID, String messageContent,
-                         List<Mail> loaded, Runnable onDelivered) {
-        // Liste déjà chargée : reprise telle quelle si le cache a été vidé entre-temps (départ du destinataire)
-        List<Mail> cachedMails = mailCache.computeIfAbsent(recipientUUID, k -> loaded);
+    /** Fil principal, boîte du destinataire en mémoire. */
+    private void deliver(UUID senderUUID, String senderName, UUID recipientUUID, String messageContent, Runnable onDelivered) {
+        List<Mail> cachedMails = cache.box(recipientUUID);
+        if (cachedMails == null) {
+            // jamais vu : la boîte est mise en mémoire juste avant cet appel, sur le même fil
+            sendMail(senderUUID, senderName, recipientUUID, messageContent, onDelivered);
+            return;
+        }
         OfflinePlayer recipientOffline = Bukkit.getOfflinePlayer(recipientUUID);
         String recipientName = recipientOffline.getName();
 
@@ -118,18 +151,13 @@ public class MailManager {
         }
 
         Mail mail = new Mail(senderUUID, senderName, recipientUUID, messageContent);
-
-        // Mettre à jour le cache
         cachedMails.add(0, mail);
         cachedMails.sort(Comparator.comparingLong(Mail::getTimestamp).reversed());
-        if (maxMails > 0 && cachedMails.size() > maxMails) { // S'assurer de ne pas dépasser la limite dans le cache aussi
-            cachedMails.remove(cachedMails.size() - 1);
-        }
-
-        if ("sqlite".equalsIgnoreCase(configManager.getStorageType()) && databaseManager != null) {
-            databaseManager.saveMailAsync(mail);
+        cache.changed(recipientUUID);
+        if (databaseManager != null) {
+            write("Mail de " + senderName + " pour " + recipientUUID + " non enregistré", () -> databaseManager.insertMail(mail));
         } else {
-            savePlayerDataToFile(recipientUUID, cachedMails);
+            saveBoxLater(recipientUUID, cachedMails);
         }
 
         Player recipientOnline = Bukkit.getPlayer(recipientUUID);
@@ -148,84 +176,111 @@ public class MailManager {
             configManager.playSound(senderOnline, "mail_sent");
         }
 
-        String spyMessage = configManager.getRawMessage("admin_spy_format",
-            "%sender%", senderName,
-            "%recipient%", recipientName != null ? recipientName : "Inconnu",
-            "%message%", messageContent);
-
-        plugin.getMailSpies().forEach(spyUUID -> {
+        String spyMessage = spyLine(configManager, senderName, recipientName != null ? recipientName : "Inconnu", messageContent);
+        for (UUID spyUUID : plugin.getMailSpies()) {
             Player spy = Bukkit.getPlayer(spyUUID);
             if (spy != null && spy.isOnline()) {
                 spy.sendMessage(spyMessage);
             }
-        });
+        }
 
         releaseIfUnused(recipientUUID);
     }
 
     /**
-     * Retire du cache la boîte d'un joueur hors ligne que plus aucun admin ne consulte (destinataire d'un mail,
-     * boîte vue par /shmails view). Toute modification est déjà écrite : rien à sauvegarder.
+     * Ligne d'espionnage d'un mail. Le texte du mail est celui d'un joueur : inséré après les couleurs du format, il
+     * s'affiche tel qu'il a été tapé.
+     */
+    public static String spyLine(ConfigManager config, String sender, String recipient, String message) {
+        return config.getRawMessage("admin_spy_format", "%sender%", sender, "%recipient%", recipient)
+            .replace("%message%", message);
+    }
+
+    /**
+     * Retire de la mémoire la boîte d'un joueur hors ligne que plus aucun admin ne consulte (destinataire d'un mail,
+     * boîte vue par /shmails view). Toute modification est déjà partie au stockage : rien à sauvegarder.
      */
     public void releaseIfUnused(UUID playerUUID) {
         if (Bukkit.getPlayer(playerUUID) != null) return;
         GUIManager guiManager = plugin.getGuiManager();
         if (guiManager != null && guiManager.isViewedByAdmin(playerUUID)) return;
-        if (network != null) {
-            network.drop(playerUUID);
+        NetworkMails net = network;
+        if (net != null) {
+            net.drop(playerUUID);
             return;
         }
-        mailCache.remove(playerUUID);
+        cache.remove(playerUUID);
     }
 
-
+    /** Fil principal. */
     public void deleteMail(UUID playerUUID, UUID mailId) {
-        if (network != null) {
-            network.deleteMail(playerUUID, mailId);
+        NetworkMails net = network;
+        if (net != null) {
+            net.deleteMail(playerUUID, mailId);
             releaseIfUnused(playerUUID); // réponse remise après le départ de son auteur
             return;
         }
-        List<Mail> mails = getPlayerMails(playerUUID); // Récupère du cache
-        boolean removed = mails.removeIf(mail -> mail.getMailId().equals(mailId));
-        if (removed) {
-            if ("sqlite".equalsIgnoreCase(configManager.getStorageType()) && databaseManager != null) {
-                databaseManager.deleteMailAsync(mailId);
+        List<Mail> mails = cache.box(playerUUID);
+        if (mails != null) {
+            if (mails.removeIf(mail -> mail.getMailId().equals(mailId))) {
+                cache.changed(playerUUID);
+                if (databaseManager != null) {
+                    write("Mail " + mailId + " non supprimé", () -> databaseManager.deleteMail(mailId));
+                } else {
+                    saveBoxLater(playerUUID, mails);
+                }
+            }
+        } else {
+            // Boîte plus en mémoire (son propriétaire est parti en répondant) : supprimé dans le stockage, sans la charger ici
+            cache.changed(playerUUID);
+            if (databaseManager != null) {
+                write("Mail " + mailId + " non supprimé", () -> databaseManager.deleteMail(mailId));
             } else {
-                savePlayerDataToFile(playerUUID, mails);
+                storage.submit(() -> {
+                    List<Mail> stored = loadPlayerDataFromFile(playerUUID);
+                    if (stored.removeIf(mail -> mail.getMailId().equals(mailId))) {
+                        savePlayerDataToFile(playerUUID, stored);
+                    }
+                });
             }
         }
         releaseIfUnused(playerUUID); // réponse remise après le départ de son auteur
     }
 
-    // Renommé de deleteAllReadMails
+    /** Fil principal. Une boîte hors mémoire (/shmails clear d'un joueur hors ligne) est vidée sans être chargée. */
     public void deleteAllMailsForPlayer(UUID playerUUID) {
-        if (network != null) {
-            network.clearBox(playerUUID);
+        NetworkMails net = network;
+        if (net != null) {
+            net.clearBox(playerUUID);
             return;
         }
-        // Boîte hors cache (/shmails clear d'un joueur hors ligne) : supprimée dans la source sans la charger
-        // sur le thread principal.
-        List<Mail> mails = mailCache.get(playerUUID);
+        List<Mail> mails = cache.box(playerUUID);
         if (mails != null && mails.isEmpty()) return;
         if (mails != null) {
-            mails.clear(); // Vider le cache
+            mails.clear();
         }
-        if ("sqlite".equalsIgnoreCase(configManager.getStorageType()) && databaseManager != null) {
-            databaseManager.deleteAllMailsForPlayerAsync(playerUUID);
-        } else if (mails != null || getPlayerDataFile(playerUUID).exists()) {
-            savePlayerDataToFile(playerUUID, new ArrayList<>()); // Sauvegarde un fichier YAML vide
+        cache.changed(playerUUID);
+        if (databaseManager != null) {
+            write("Boîte de " + playerUUID + " non vidée", () -> databaseManager.deleteAllMailsForPlayer(playerUUID));
+        } else {
+            storage.submit(() -> {
+                if (getPlayerDataFile(playerUUID).exists()) {
+                    savePlayerDataToFile(playerUUID, List.of());
+                }
+            });
         }
     }
 
     public Mail getMailById(UUID playerUUID, UUID mailId) {
-        return getPlayerMails(playerUUID).stream()
-            .filter(mail -> mail.getMailId().equals(mailId))
-            .findFirst().orElse(null);
+        for (Mail mail : getPlayerMails(playerUUID)) {
+            if (mail.getMailId().equals(mailId)) {
+                return mail;
+            }
+        }
+        return null;
     }
 
-    // markMailAsRead est supprimé
-
-    public int getMailCount(UUID playerUUID) { // Renommé de getUnreadMailCount
+    public int getMailCount(UUID playerUUID) {
         return getPlayerMails(playerUUID).size();
     }
 
@@ -239,18 +294,19 @@ public class MailManager {
     }
 
     public List<String> formatMessageForLore(String message) {
-        List<String> loreLines = new ArrayList<>();
-        int maxLength = configManager.getMaxMessageLineLength();
         if (message == null || message.isEmpty()) {
+            List<String> loreLines = new ArrayList<>();
             loreLines.add(ChatUtils.color("&7(Message vide)"));
             return loreLines;
         }
+        return wrap(message, configManager.getMaxMessageLineLength());
+    }
 
+    /** Coupe le texte d'un mail en lignes d'au plus {@code maxLength} caractères (description de l'item). */
+    static List<String> wrap(String message, int maxLength) {
+        List<String> loreLines = new ArrayList<>();
         StringBuilder currentLine = new StringBuilder();
-        // Regex pour spliter par espace mais ne pas spliter à l'intérieur des guillemets (si jamais utilisé)
-        String[] words = message.split(" (?=([^\"]*\"[^\"]*\")*[^\"]*$)");
-
-        for (String word : words) {
+        for (String word : WORD_SPLIT.split(message)) {
             if (currentLine.length() + word.length() + (currentLine.length() > 0 ? 1 : 0) > maxLength) {
                 if (currentLine.length() > 0) loreLines.add(currentLine.toString());
                 currentLine = new StringBuilder(word);
@@ -271,87 +327,75 @@ public class MailManager {
         return loreLines;
     }
 
-    private List<Mail> loadPlayerDataFromSource(UUID playerUUID) {
-        if ("sqlite".equalsIgnoreCase(configManager.getStorageType()) && databaseManager != null) {
+    private List<Mail> loadPlayerDataFromSource(UUID playerUUID) throws SQLException {
+        if (databaseManager != null) {
             return databaseManager.loadMailsForPlayer(playerUUID);
-        } else {
-            return loadPlayerDataFromFile(playerUUID);
         }
+        return loadPlayerDataFromFile(playerUUID);
     }
 
     /**
-     * Charge la boîte hors du thread principal si elle n'est pas en cache, puis lance le rappel sur le thread principal.
-     * Le cache fait foi : toute modification y passe avant d'être écrite (en asynchrone pour SQLite). Le relire
-     * par-dessus pouvait rendre une liste sans un envoi ou avec un mail supprimé pas encore écrits, et en YAML la
-     * sauvegarde suivante effaçait alors le mail reçu.
+     * Met la boîte en mémoire (lue par le fil de stockage si elle n'y est pas), puis lance le rappel sur le fil principal.
+     * La mémoire fait foi : une boîte déjà chargée n'est jamais relue par-dessus.
      */
     public void loadPlayerDataAsync(UUID playerUUID, Runnable onLoadedCallback) {
         loadPlayerDataAsync(playerUUID, onLoadedCallback, null);
     }
 
     /**
-     * @param onFailedCallback lancé sur le thread principal si la base partagée ne répond pas (mode réseau seulement ;
-     *                         peut être null)
+     * @param onFailedCallback lancé sur le fil principal si la boîte ne peut pas être lue (peut être null)
      */
     public void loadPlayerDataAsync(UUID playerUUID, Runnable onLoadedCallback, Runnable onFailedCallback) {
-        if (network != null) {
-            network.ensureLoaded(playerUUID, onLoadedCallback != null ? onLoadedCallback : () -> {
+        NetworkMails net = network;
+        if (net != null) {
+            net.ensureLoaded(playerUUID, onLoadedCallback != null ? onLoadedCallback : () -> {
             }, onFailedCallback);
             return;
         }
-        if (mailCache.containsKey(playerUUID) && Bukkit.isPrimaryThread()) {
-            if (onLoadedCallback != null) onLoadedCallback.run();
+        if (cache.contains(playerUUID)) {
+            if (onLoadedCallback != null) onMain(onLoadedCallback);
             return;
         }
-        new BukkitRunnable() {
-            @Override
-            public void run() {
-                getPlayerMails(playerUUID);
-                if (onLoadedCallback != null && plugin.isEnabled()) {
-                    new BukkitRunnable() {
-                        @Override
-                        public void run() {
-                            onLoadedCallback.run();
-                        }
-                    }.runTask(plugin);
+        int version = cache.version(playerUUID);
+        storage.submit(() -> {
+            List<Mail> loaded;
+            try {
+                loaded = loadPlayerDataFromSource(playerUUID);
+            } catch (SQLException | RuntimeException e) {
+                plugin.getLogger().log(Level.SEVERE, "Boîte de " + playerUUID + " illisible : " + e.getMessage());
+                if (onFailedCallback != null) onMain(onFailedCallback);
+                return;
+            }
+            onMain(() -> {
+                if (cache.install(playerUUID, loaded, version) == null) {
+                    // écrite pendant la lecture : relue après cette écriture
+                    loadPlayerDataAsync(playerUUID, onLoadedCallback, onFailedCallback);
+                    return;
                 }
-            }
-        }.runTaskAsynchronously(plugin);
+                if (onLoadedCallback != null) onLoadedCallback.run();
+                releaseIfUnused(playerUUID);
+            });
+        });
     }
 
-    public void savePlayerData(UUID playerUUID) {
-        if ("yaml".equalsIgnoreCase(configManager.getStorageType())) {
-            List<Mail> mails = mailCache.get(playerUUID);
-            if (mails != null) {
-                savePlayerDataToFile(playerUUID, mails);
-            }
-        }
-    }
-
-    public void saveAllPlayerData() {
-        if ("yaml".equalsIgnoreCase(configManager.getStorageType())) {
-            mailCache.forEach(this::savePlayerDataToFile);
-            plugin.getLogger().info("All YAML player mail data from cache saved.");
-        }
-    }
-
+    /** Départ du joueur : sa boîte quitte la mémoire, sauf si un admin la consulte. Peut être appelé d'un fil de monde. */
     public void unloadPlayerData(UUID playerUUID) {
-        if (network != null) {
-            network.drop(playerUUID);
+        NetworkMails net = network;
+        if (net != null) {
+            net.drop(playerUUID);
             return;
         }
-        if ("yaml".equalsIgnoreCase(configManager.getStorageType())) {
-            savePlayerData(playerUUID);
-        }
-        mailCache.remove(playerUUID);
+        GUIManager guiManager = plugin.getGuiManager();
+        if (guiManager != null && guiManager.isViewedByAdmin(playerUUID)) return;
+        cache.remove(playerUUID);
     }
 
     /**
      * Tous les mails du stockage local de ce serveur (SQLite ou fichiers YAML), pour la reprise en base partagée.
      * À appeler hors du fil principal.
      */
-    public List<Mail> readAllLocalMails() {
-        if ("sqlite".equalsIgnoreCase(configManager.getStorageType()) && databaseManager != null) {
+    public List<Mail> readAllLocalMails() throws SQLException {
+        if (databaseManager != null) {
             return databaseManager.loadAllMails();
         }
         List<Mail> all = new ArrayList<>();
@@ -369,8 +413,38 @@ public class MailManager {
         return all;
     }
 
+    /** Lance la tâche sur le fil principal : tout de suite si on y est déjà, sinon au tick suivant. */
+    private void onMain(Runnable task) {
+        if (plugin.isMainThread()) {
+            task.run();
+        } else if (plugin.isEnabled()) {
+            Bukkit.getScheduler().runTask(plugin, task);
+        }
+    }
+
+    private interface SqlWrite {
+        void run() throws SQLException;
+    }
+
+    /** Écriture SQLite confiée au fil de stockage ; une erreur est notée dans la console avec ce qui a été perdu. */
+    private void write(String failure, SqlWrite operation) {
+        storage.submit(() -> {
+            try {
+                operation.run();
+            } catch (SQLException e) {
+                plugin.getLogger().severe(failure + " : " + e.getMessage());
+            }
+        });
+    }
+
+    /** Stockage YAML : la boîte telle qu'elle est maintenant est écrite par le fil de stockage. */
+    private void saveBoxLater(UUID playerUUID, List<Mail> mails) {
+        List<Mail> snapshot = List.copyOf(mails);
+        storage.submit(() -> savePlayerDataToFile(playerUUID, snapshot));
+    }
+
     private File getPlayerDataFile(UUID playerUUID) {
-        return new File(plugin.getDataFolder() + File.separator + "data", playerUUID.toString() + ".yml");
+        return new File(new File(plugin.getDataFolder(), "data"), playerUUID + ".yml");
     }
 
     private List<Mail> loadPlayerDataFromFile(UUID playerUUID) {
@@ -391,9 +465,8 @@ public class MailManager {
                         String senderName = mailSection.getString("senderName");
                         String message = mailSection.getString("message");
                         long timestamp = mailSection.getLong("timestamp");
-                        // boolean read = mailSection.getBoolean("read", false); // Supprimé
                         mails.add(new Mail(mailId, senderUUID, senderName, playerUUID, message, timestamp));
-                    } catch (Exception e) { // Catch plus large pour robustesse
+                    } catch (Exception e) {
                         plugin.getLogger().warning("Failed to load mail entry (ID: " + key + ") for " + playerUUID + " from YAML: " + e.getMessage());
                     }
                 }
@@ -404,24 +477,15 @@ public class MailManager {
     }
 
     private void savePlayerDataToFile(UUID playerUUID, List<Mail> mails) {
-        if (mails == null) return;
-
         File playerFile = getPlayerDataFile(playerUUID);
         FileConfiguration playerData = new YamlConfiguration();
-
-        if (!mails.isEmpty()) {
-            for (Mail mail : mails) {
-                String mailIdStr = mail.getMailId().toString();
-                playerData.set("mails." + mailIdStr + ".senderUUID", mail.getSenderUUID().toString());
-                playerData.set("mails." + mailIdStr + ".senderName", mail.getSenderName());
-                playerData.set("mails." + mailIdStr + ".message", mail.getMessage());
-                playerData.set("mails." + mailIdStr + ".timestamp", mail.getTimestamp());
-                // playerData.set("mails." + mailIdStr + ".read", mail.isRead()); // Supprimé
-            }
-        } else {
-            playerData.set("mails", null);
+        for (Mail mail : mails) {
+            String mailIdStr = mail.getMailId().toString();
+            playerData.set("mails." + mailIdStr + ".senderUUID", mail.getSenderUUID().toString());
+            playerData.set("mails." + mailIdStr + ".senderName", mail.getSenderName());
+            playerData.set("mails." + mailIdStr + ".message", mail.getMessage());
+            playerData.set("mails." + mailIdStr + ".timestamp", mail.getTimestamp());
         }
-
         try {
             playerData.save(playerFile);
         } catch (IOException e) {

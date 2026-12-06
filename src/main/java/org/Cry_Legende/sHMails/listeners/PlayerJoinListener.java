@@ -7,12 +7,11 @@ import org.Cry_Legende.sHMails.manager.MailManager;
 import org.Cry_Legende.sHMails.network.NetworkMails;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
-import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
-import org.bukkit.event.player.AsyncPlayerPreLoginEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
-import org.bukkit.scheduler.BukkitRunnable;
+
+import java.util.UUID;
 
 public class PlayerJoinListener implements Listener {
 
@@ -29,15 +28,7 @@ public class PlayerJoinListener implements Listener {
         this.guiManager = plugin.getGuiManager();
     }
 
-    @EventHandler(priority = EventPriority.MONITOR)
-    public void onAsyncPlayerPreLogin(AsyncPlayerPreLoginEvent event) {
-        // En réseau, la boîte est lue à l'arrivée, une fois le départ de l'autre serveur confirmé (voir onPlayerJoin)
-        if (plugin.getNetwork() == null && event.getLoginResult() == AsyncPlayerPreLoginEvent.Result.ALLOWED) {
-            mailManager.getPlayerMails(event.getUniqueId()); // Pré-charge dans le cache
-        }
-    }
-
-
+    /** Arrivée : la boîte est lue par le fil de stockage, puis la notification de connexion est envoyée. */
     @EventHandler
     public void onPlayerJoin(PlayerJoinEvent event) {
         Player player = event.getPlayer();
@@ -46,41 +37,39 @@ public class PlayerJoinListener implements Listener {
             network.joined(player, count -> notifyMails(player, count));
             return;
         }
-        // Les données devraient être en cache. Si ce n'est pas le cas, MailManager les chargera à la demande.
-
-        int mailCount = mailManager.getMailCount(player.getUniqueId()); // Nombre total de mails
-        notifyMails(player, mailCount);
+        UUID uuid = player.getUniqueId();
+        mailManager.loadPlayerDataAsync(uuid, () -> {
+            if (player.isOnline()) {
+                notifyMails(player, mailManager.getMailCount(uuid));
+            }
+        });
     }
 
     /** Notification de connexion : nombre de mails dans la boîte, après le délai de la configuration. */
     private void notifyMails(Player player, int mailCount) {
-        if (configManager.getLoginNotificationDelayTicks() >= 0) {
-            new BukkitRunnable() {
-                @Override
-                public void run() {
-                    if (player.isOnline()) { // Vérifier si toujours en ligne
-                        if (mailCount > 0) {
-                            player.sendMessage(configManager.getMessage("mail_received_while_offline", "%count%", String.valueOf(mailCount)));
-                            configManager.playSound(player, "mail_received");
-                        } else {
-                            // player.sendMessage(configManager.getMessage("no_new_mails_on_login")); // Optionnel
-                        }
-                    }
-                }
-            }.runTaskLater(plugin, Math.max(0, configManager.getLoginNotificationDelayTicks()));
+        long delay = configManager.getLoginNotificationDelayTicks();
+        if (delay < 0 || mailCount <= 0) {
+            return;
         }
+        plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
+            if (player.isOnline()) {
+                player.sendMessage(configManager.getMessage("mail_received_while_offline", "%count%", String.valueOf(mailCount)));
+                configManager.playSound(player, "mail_received");
+            }
+        }, delay);
     }
 
+    /** Départ (peut arriver sur un fil de monde) : seules des tables concurrentes sont touchées ici. */
     @EventHandler
     public void onPlayerQuit(PlayerQuitEvent event) {
-        Player player = event.getPlayer();
-        mailManager.unloadPlayerData(player.getUniqueId());
-        guiManager.clearViewerContext(player.getUniqueId());
-        plugin.getMailSpies().remove(player.getUniqueId());
-
-        // Nettoyer le mode réponse si le joueur quitte
-        plugin.replyingToOriginalMailId.remove(player.getUniqueId());
-        plugin.replyingToSenderUUID.remove(player.getUniqueId());
-        plugin.replyingToSenderName.remove(player.getUniqueId());
+        UUID uuid = event.getPlayer().getUniqueId();
+        mailManager.unloadPlayerData(uuid);
+        guiManager.clearViewerContext(uuid);
+        // Sans réseau, l'espionnage reste allumé jusqu'à ce que l'admin le coupe (spies.yml) ; en réseau il est relu
+        // en base à chaque arrivée.
+        if (plugin.getNetwork() != null) {
+            plugin.getMailSpies().remove(uuid);
+        }
+        plugin.chatReplies.remove(uuid);
     }
 }

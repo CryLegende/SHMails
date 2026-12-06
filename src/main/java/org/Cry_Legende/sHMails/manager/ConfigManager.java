@@ -128,7 +128,6 @@ public class ConfigManager {
         List<String> lore = config.getStringList(path);
         if (lore.isEmpty()) {
             plugin.getLogger().warning("Lore not found in config for path: " + path);
-            // return Collections.singletonList(ChatUtils.color("&cMissing lore: " + path));
         }
 
         List<String> coloredLore = lore.stream().map(ChatUtils::color).collect(Collectors.toList());
@@ -193,7 +192,7 @@ public class ConfigManager {
     }
 
     public String getGuiTitle(int page, int maxPages) {
-        return getRawMessage("gui.title", // Utilise getRawMessage car c'est un chemin direct
+        return getRawMessage("gui.title",
             "%page%", String.valueOf(page),
             "%max_pages%", String.valueOf(maxPages));
     }
@@ -235,11 +234,11 @@ public class ConfigManager {
         return slots;
     }
 
-    public ConfigurationSection getGuiItemConfigSection(String itemKey) { // Renommé pour clarté
+    public ConfigurationSection getGuiItemConfigSection(String itemKey) {
         return config.getConfigurationSection("gui." + itemKey);
     }
 
-    public boolean isDeleteAllMailsButtonEnabled() { // Renommé
+    public boolean isDeleteAllMailsButtonEnabled() {
         return config.getBoolean("gui.delete_all_mails_item.enabled", true);
     }
 

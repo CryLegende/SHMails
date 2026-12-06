@@ -3,6 +3,7 @@ package org.Cry_Legende.sHMails.network;
 import com.google.gson.JsonObject;
 import org.Cry_Legende.sHMails.SHMails;
 import org.Cry_Legende.sHMails.manager.ConfigManager;
+import org.Cry_Legende.sHMails.manager.MailManager;
 import org.Cry_Legende.sHMails.model.Mail;
 import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
@@ -15,7 +16,6 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -68,8 +68,11 @@ public final class NetworkMails {
     });
     /** Boîtes en mémoire. Les listes ne sont modifiées que sur le fil principal. */
     private final Map<UUID, List<Mail>> boxes = new ConcurrentHashMap<>();
-    /** Nombre de modifications locales de chaque boîte : une relecture lancée avant une modification est refaite. Fil principal. */
-    private final Map<UUID, Integer> versions = new HashMap<>();
+    /**
+     * Nombre de modifications locales de chaque boîte : une relecture lancée avant une modification est refaite.
+     * Concurrente : un départ de joueur (fil de monde possible) en retire l'entrée.
+     */
+    private final Map<UUID, Integer> versions = new ConcurrentHashMap<>();
     /** Chargements d'arrivée en cours. */
     private final Map<UUID, CompletableFuture<Void>> joinLoads = new ConcurrentHashMap<>();
     /** Joueurs qui ont reçu un mail ou vu leur boîte changer pendant leur chargement : relus une fois chargés. */
@@ -322,10 +325,8 @@ public final class NetworkMails {
     }
 
     private void tellSpies(Mail mail, String recipientName) {
-        String spyMessage = plugin.getConfigManager().getRawMessage("admin_spy_format",
-            "%sender%", mail.getSenderName(),
-            "%recipient%", recipientName != null ? recipientName : "Inconnu",
-            "%message%", mail.getMessage());
+        String spyMessage = MailManager.spyLine(plugin.getConfigManager(), mail.getSenderName(),
+            recipientName != null ? recipientName : "Inconnu", mail.getMessage());
         for (UUID spyUuid : plugin.getMailSpies()) {
             Player spy = Bukkit.getPlayer(spyUuid);
             if (spy != null && spy.isOnline()) {

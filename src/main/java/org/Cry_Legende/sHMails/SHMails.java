@@ -11,6 +11,7 @@ import org.Cry_Legende.sHMails.manager.ConfigManager;
 import org.Cry_Legende.sHMails.manager.DatabaseManager;
 import org.Cry_Legende.sHMails.manager.GUIManager;
 import org.Cry_Legende.sHMails.manager.MailManager;
+import org.Cry_Legende.sHMails.model.PendingChatReply;
 import org.Cry_Legende.sHMails.network.MailDatabase;
 import org.Cry_Legende.sHMails.network.NetworkLink;
 import org.Cry_Legende.sHMails.network.NetworkMails;
@@ -20,6 +21,8 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.permissions.Permission;
+import org.bukkit.plugin.PluginManager;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.File;
@@ -30,7 +33,6 @@ import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
 import java.text.SimpleDateFormat;
 import java.time.Duration;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -52,13 +54,15 @@ public class SHMails extends JavaPlugin {
     private ReplyDialogs replyDialogs;
     // Cécité du joueur tant qu'un dialogue du plugin est affiché
     private DialogBlindness blindness;
-    private final Set<UUID> mailSpies = new HashSet<>(); // Ceci devient le cache en mémoire
+    /** Admins qui espionnent les mails ; concurrent : un départ peut l'écrire depuis un fil de monde. */
+    private final Set<UUID> mailSpies = ConcurrentHashMap.newKeySet();
     // Non nul seulement avec SHNetwork : boîtes et espions sont dans la base partagée
     private NetworkMails network;
+    /** Fil principal du serveur ; sur DivineMC, Bukkit.isPrimaryThread() répond aussi vrai sur les fils de monde. */
+    private Thread mainThread;
 
-    public final Map<UUID, UUID> replyingToOriginalMailId = new ConcurrentHashMap<>();
-    public final Map<UUID, UUID> replyingToSenderUUID = new ConcurrentHashMap<>();
-    public final Map<UUID, String> replyingToSenderName = new ConcurrentHashMap<>();
+    /** Réponses par le chat en attente, par joueur. */
+    public final Map<UUID, PendingChatReply> chatReplies = new ConcurrentHashMap<>();
 
     private File spiesFile;
     private FileConfiguration spiesConfig;
@@ -67,6 +71,8 @@ public class SHMails extends JavaPlugin {
     @Override
     public void onEnable() {
         instance = this;
+        mainThread = Thread.currentThread();
+        declarePermissions();
 
         if (!getDataFolder().exists()) {
             getDataFolder().mkdirs();
@@ -84,13 +90,11 @@ public class SHMails extends JavaPlugin {
         }
 
         if (configManager.getStorageType().equalsIgnoreCase("sqlite")) {
-            this.databaseManager = new DatabaseManager(this);
+            this.databaseManager = new DatabaseManager(getDataFolder());
             try {
                 this.databaseManager.initializeDatabase();
             } catch (SQLException e) {
-                getLogger().severe("Failed to initialize SQLite database! Disabling plugin or features might occur.");
-                getLogger().severe(e.getMessage());
-                e.printStackTrace();
+                getLogger().log(Level.SEVERE, "Failed to initialize SQLite database, YAML storage used instead.", e);
                 this.databaseManager = null;
             }
         } else {
@@ -120,21 +124,31 @@ public class SHMails extends JavaPlugin {
             blindness.shutdown();
         }
         if (network == null) {
-            saveSpies(); // Sauvegarder les spies
+            saveSpies();
         }
         if (mailManager != null) {
-            mailManager.saveAllPlayerData();
+            mailManager.stop(); // écritures déjà demandées terminées avant de rendre la main
         }
         if (network != null) {
             network.stop();
         }
+        chatReplies.clear();
+    }
 
-        // Le bloc pour fermer la connexion a été supprimé car ce n'est plus nécessaire.
-        // Chaque opération de base de données gère sa propre connexion.
+    /**
+     * Permissions de plugin.yml : un chargement à chaud ne les enregistre pas, et shmails.use / shmails.send seraient
+     * alors refusées aux joueurs. Sans effet au démarrage normal du serveur.
+     */
+    private void declarePermissions() {
+        PluginManager manager = getServer().getPluginManager();
+        for (Permission permission : getPluginMeta().getPermissions()) {
+            if (manager.getPermission(permission.getName()) == null) manager.addPermission(permission);
+        }
+    }
 
-        replyingToOriginalMailId.clear();
-        replyingToSenderUUID.clear();
-        replyingToSenderName.clear();
+    /** Vrai sur le fil principal du serveur seulement (pas sur un fil de monde). */
+    public boolean isMainThread() {
+        return Thread.currentThread() == mainThread;
     }
 
     private void registerCommands() {
@@ -296,7 +310,7 @@ public class SHMails extends JavaPlugin {
         }
         spiesConfig = YamlConfiguration.loadConfiguration(spiesFile);
         List<String> spyUuidsAsStrings = spiesConfig.getStringList("spying-admins");
-        mailSpies.clear(); // Nettoyer le cache avant de charger
+        mailSpies.clear();
         for (String uuidStr : spyUuidsAsStrings) {
             try {
                 mailSpies.add(UUID.fromString(uuidStr));
@@ -372,7 +386,7 @@ public class SHMails extends JavaPlugin {
         return blindness;
     }
 
-    public Set<UUID> getMailSpies() { // Ceci est maintenant le cache en mémoire
+    public Set<UUID> getMailSpies() {
         return mailSpies;
     }
 
@@ -381,7 +395,7 @@ public class SHMails extends JavaPlugin {
         if (network != null) {
             network.setSpy(uuid, true);
         } else {
-            saveSpies(); // Sauvegarder immédiatement
+            saveSpies();
         }
     }
 
@@ -390,7 +404,7 @@ public class SHMails extends JavaPlugin {
         if (network != null) {
             network.setSpy(uuid, false);
         } else {
-            saveSpies(); // Sauvegarder immédiatement
+            saveSpies();
         }
     }
 

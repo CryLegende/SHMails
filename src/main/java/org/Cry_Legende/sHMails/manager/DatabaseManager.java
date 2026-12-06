@@ -1,108 +1,101 @@
 package org.Cry_Legende.sHMails.manager;
 
-import org.Cry_Legende.sHMails.SHMails;
 import org.Cry_Legende.sHMails.model.Mail;
-import org.bukkit.Bukkit;
 
 import java.io.File;
-import java.sql.*;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
+/**
+ * Stockage SQLite des mails (shmails.db). Toutes les méthodes sont synchrones : elles ne sont appelées que depuis le
+ * fil de stockage du plugin ({@link StorageThread}), qui les passe une par une dans l'ordre des demandes.
+ */
 public class DatabaseManager {
 
-    private final SHMails plugin;
-    private final String dbPath;
-    private final String TABLE_NAME = "player_mails_v2";
+    private static final String TABLE_NAME = "player_mails_v2";
 
-    public DatabaseManager(SHMails plugin) {
-        this.plugin = plugin;
-        // Définir le chemin une seule fois pour éviter les répétitions
-        File dataFolder = new File(plugin.getDataFolder(), "shmails.db");
-        this.dbPath = "jdbc:sqlite:" + dataFolder.getAbsolutePath();
+    private final File file;
+    private final String url;
+
+    public DatabaseManager(File dataFolder) {
+        this.file = new File(dataFolder, "shmails.db");
+        this.url = "jdbc:sqlite:" + file.getAbsolutePath();
     }
 
-    // MODIFICATION 1 : Renommée pour plus de clarté. Crée TOUJOURS une nouvelle connexion.
-    private Connection createConnection() throws SQLException {
-        return DriverManager.getConnection(this.dbPath);
+    private Connection connect() throws SQLException {
+        return DriverManager.getConnection(url);
     }
 
+    /** Crée la table et l'index des boîtes s'ils manquent ; les mails déjà enregistrés ne sont pas touchés. */
     public void initializeDatabase() throws SQLException {
-        // S'assurer que le dossier parent existe
-        File dbFile = new File(plugin.getDataFolder(), "shmails.db");
-        if (!dbFile.getParentFile().exists()) {
-            dbFile.getParentFile().mkdirs();
+        File parent = file.getParentFile();
+        if (parent != null && !parent.exists()) {
+            parent.mkdirs();
         }
-
-        String createTableSQL = "CREATE TABLE IF NOT EXISTS " + TABLE_NAME + " (" +
-            "mail_id TEXT PRIMARY KEY NOT NULL, " +
-            "recipient_uuid TEXT NOT NULL, " +
-            "sender_uuid TEXT NOT NULL, " +
-            "sender_name TEXT NOT NULL, " +
-            "message TEXT NOT NULL, " +
-            "timestamp INTEGER NOT NULL " +
-            ");";
-        // Utilise try-with-resources pour fermer la connexion/statement après initialisation
-        try (Connection conn = createConnection(); Statement stmt = conn.createStatement()) {
-            stmt.execute(createTableSQL);
+        try (Connection conn = connect(); Statement stmt = conn.createStatement()) {
+            stmt.execute("CREATE TABLE IF NOT EXISTS " + TABLE_NAME + " ("
+                + "mail_id TEXT PRIMARY KEY NOT NULL, "
+                + "recipient_uuid TEXT NOT NULL, "
+                + "sender_uuid TEXT NOT NULL, "
+                + "sender_name TEXT NOT NULL, "
+                + "message TEXT NOT NULL, "
+                + "timestamp INTEGER NOT NULL "
+                + ");");
+            // Une boîte se lit par destinataire : sans index, chaque ouverture parcourt toute la table
+            stmt.execute("CREATE INDEX IF NOT EXISTS idx_" + TABLE_NAME + "_recipient ON " + TABLE_NAME
+                + " (recipient_uuid, timestamp)");
         }
     }
 
-    // MODIFICATION 2 : La méthode closeConnection() est maintenant inutile.
-    // Il n'y a plus de connexion globale à fermer.
-    // public void closeConnection() { ... } // Supprimez cette méthode.
-
-    public void saveMailAsync(Mail mail) {
-        Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
-            String sql = "INSERT INTO " + TABLE_NAME + "(mail_id, recipient_uuid, sender_uuid, sender_name, message, timestamp) " +
-                "VALUES(?,?,?,?,?,?)";
-            // MODIFICATION 3 : Le try-with-resources utilise maintenant createConnection()
-            try (Connection conn = createConnection(); PreparedStatement pstmt = conn.prepareStatement(sql)) {
-                pstmt.setString(1, mail.getMailId().toString());
-                pstmt.setString(2, mail.getRecipientUUID().toString());
-                pstmt.setString(3, mail.getSenderUUID().toString());
-                pstmt.setString(4, mail.getSenderName());
-                pstmt.setString(5, mail.getMessage());
-                pstmt.setLong(6, mail.getTimestamp());
-                pstmt.executeUpdate();
-            } catch (SQLException e) {
-                plugin.getLogger().severe("Error saving mail to SQLite: " + e.getMessage());
-                e.printStackTrace();
-            }
-        });
+    public void insertMail(Mail mail) throws SQLException {
+        String sql = "INSERT INTO " + TABLE_NAME + "(mail_id, recipient_uuid, sender_uuid, sender_name, message, timestamp) "
+            + "VALUES(?,?,?,?,?,?)";
+        try (Connection conn = connect(); PreparedStatement pstmt = conn.prepareStatement(sql)) {
+            pstmt.setString(1, mail.getMailId().toString());
+            pstmt.setString(2, mail.getRecipientUUID().toString());
+            pstmt.setString(3, mail.getSenderUUID().toString());
+            pstmt.setString(4, mail.getSenderName());
+            pstmt.setString(5, mail.getMessage());
+            pstmt.setLong(6, mail.getTimestamp());
+            pstmt.executeUpdate();
+        }
     }
 
-    public List<Mail> loadMailsForPlayer(UUID recipientUUID) {
+    /** Boîte d'un joueur, du plus récent au plus ancien. Une erreur remonte : une boîte illisible n'est jamais vide. */
+    public List<Mail> loadMailsForPlayer(UUID recipientUUID) throws SQLException {
         List<Mail> mails = new ArrayList<>();
-        String sql = "SELECT * FROM " + TABLE_NAME + " WHERE recipient_uuid = ? ORDER BY timestamp DESC";
-        // MODIFICATION 3 : Le try-with-resources utilise maintenant createConnection()
-        try (Connection conn = createConnection(); PreparedStatement pstmt = conn.prepareStatement(sql)) {
+        String sql = "SELECT mail_id, sender_uuid, sender_name, message, timestamp FROM " + TABLE_NAME
+            + " WHERE recipient_uuid = ? ORDER BY timestamp DESC";
+        try (Connection conn = connect(); PreparedStatement pstmt = conn.prepareStatement(sql)) {
             pstmt.setString(1, recipientUUID.toString());
-            ResultSet rs = pstmt.executeQuery();
-            while (rs.next()) {
-                mails.add(new Mail(
-                    UUID.fromString(rs.getString("mail_id")),
-                    UUID.fromString(rs.getString("sender_uuid")),
-                    rs.getString("sender_name"),
-                    recipientUUID,
-                    rs.getString("message"),
-                    rs.getLong("timestamp")
-                ));
+            try (ResultSet rs = pstmt.executeQuery()) {
+                while (rs.next()) {
+                    mails.add(new Mail(
+                        UUID.fromString(rs.getString("mail_id")),
+                        UUID.fromString(rs.getString("sender_uuid")),
+                        rs.getString("sender_name"),
+                        recipientUUID,
+                        rs.getString("message"),
+                        rs.getLong("timestamp")));
+                }
             }
-        } catch (SQLException e) {
-            plugin.getLogger().severe("Error loading mails for " + recipientUUID + " from SQLite: " + e.getMessage());
-            e.printStackTrace();
         }
         return mails;
     }
 
-    /** Tous les mails de la table, pour la reprise en base partagée (mode réseau). Hors du fil principal. */
-    public List<Mail> loadAllMails() {
+    /** Tous les mails de la table, pour la reprise en base partagée (mode réseau). */
+    public List<Mail> loadAllMails() throws SQLException {
         List<Mail> mails = new ArrayList<>();
-        String sql = "SELECT * FROM " + TABLE_NAME;
-        try (Connection conn = createConnection(); PreparedStatement pstmt = conn.prepareStatement(sql)) {
-            ResultSet rs = pstmt.executeQuery();
+        String sql = "SELECT mail_id, recipient_uuid, sender_uuid, sender_name, message, timestamp FROM " + TABLE_NAME;
+        try (Connection conn = connect(); PreparedStatement pstmt = conn.prepareStatement(sql);
+             ResultSet rs = pstmt.executeQuery()) {
             while (rs.next()) {
                 mails.add(new Mail(
                     UUID.fromString(rs.getString("mail_id")),
@@ -110,40 +103,25 @@ public class DatabaseManager {
                     rs.getString("sender_name"),
                     UUID.fromString(rs.getString("recipient_uuid")),
                     rs.getString("message"),
-                    rs.getLong("timestamp")
-                ));
+                    rs.getLong("timestamp")));
             }
-        } catch (SQLException e) {
-            plugin.getLogger().severe("Error loading all mails from SQLite: " + e.getMessage());
         }
         return mails;
     }
 
-    public void deleteMailAsync(UUID mailId) {
-        Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
-            String sql = "DELETE FROM " + TABLE_NAME + " WHERE mail_id = ?";
-            // MODIFICATION 3 : Le try-with-resources utilise maintenant createConnection()
-            try (Connection conn = createConnection(); PreparedStatement pstmt = conn.prepareStatement(sql)) {
-                pstmt.setString(1, mailId.toString());
-                pstmt.executeUpdate();
-            } catch (SQLException e) {
-                plugin.getLogger().severe("Error deleting mail " + mailId + " from SQLite: " + e.getMessage());
-                e.printStackTrace();
-            }
-        });
+    public void deleteMail(UUID mailId) throws SQLException {
+        try (Connection conn = connect();
+             PreparedStatement pstmt = conn.prepareStatement("DELETE FROM " + TABLE_NAME + " WHERE mail_id = ?")) {
+            pstmt.setString(1, mailId.toString());
+            pstmt.executeUpdate();
+        }
     }
 
-    public void deleteAllMailsForPlayerAsync(UUID recipientUUID) {
-        Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
-            String sql = "DELETE FROM " + TABLE_NAME + " WHERE recipient_uuid = ?";
-            // MODIFICATION 3 : Le try-with-resources utilise maintenant createConnection()
-            try (Connection conn = createConnection(); PreparedStatement pstmt = conn.prepareStatement(sql)) {
-                pstmt.setString(1, recipientUUID.toString());
-                pstmt.executeUpdate();
-            } catch (SQLException e) {
-                plugin.getLogger().severe("Error deleting all mails for " + recipientUUID + " from SQLite: " + e.getMessage());
-                e.printStackTrace();
-            }
-        });
+    public void deleteAllMailsForPlayer(UUID recipientUUID) throws SQLException {
+        try (Connection conn = connect();
+             PreparedStatement pstmt = conn.prepareStatement("DELETE FROM " + TABLE_NAME + " WHERE recipient_uuid = ?")) {
+            pstmt.setString(1, recipientUUID.toString());
+            pstmt.executeUpdate();
+        }
     }
 }

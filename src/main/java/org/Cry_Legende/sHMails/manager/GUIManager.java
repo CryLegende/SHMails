@@ -6,6 +6,7 @@ import org.Cry_Legende.sHMails.utils.ChatUtils;
 import org.Cry_Legende.sHMails.utils.ItemBuilder;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.Player;
@@ -14,29 +15,50 @@ import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataType;
-import org.bukkit.scheduler.BukkitRunnable;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
-import java.util.stream.Collectors;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class GUIManager {
+
+    /** Boutons du menu, inscrits sur l'item : un clic se reconnaît sans relire la config ni comparer les noms. */
+    public static final String BUTTON_PREVIOUS = "previous";
+    public static final String BUTTON_NEXT = "next";
+    public static final String BUTTON_CLOSE = "close";
+    public static final String BUTTON_DELETE_ALL = "delete_all";
+    public static final String BUTTON_INFO = "info";
 
     private final SHMails plugin;
     private final ConfigManager configManager;
     private final MailManager mailManager;
+    private final NamespacedKey mailIdKey;
+    private final NamespacedKey buttonKey;
 
-    public final HashMap<UUID, Integer> currentPlayerPages = new HashMap<>();
-    public final HashMap<UUID, UUID> viewingMailboxOwner = new HashMap<>();
+    // Concurrentes : un départ de joueur (fil de monde possible) les vide pendant que le fil principal affiche un menu
+    public final Map<UUID, Integer> currentPlayerPages = new ConcurrentHashMap<>();
+    public final Map<UUID, UUID> viewingMailboxOwner = new ConcurrentHashMap<>();
 
 
     public GUIManager(SHMails plugin) {
         this.plugin = plugin;
         this.configManager = plugin.getConfigManager();
         this.mailManager = plugin.getMailManager();
+        this.mailIdKey = new NamespacedKey(plugin, "mail_id");
+        this.buttonKey = new NamespacedKey(plugin, "bouton");
+    }
+
+    /** Identifiant du mail porté par un item du menu. */
+    public NamespacedKey getMailIdKey() {
+        return mailIdKey;
+    }
+
+    /** Bouton porté par un item du menu (BUTTON_*). */
+    public NamespacedKey getButtonKey() {
+        return buttonKey;
     }
 
     public void openMailboxGUI(Player viewer, UUID mailOwnerUUID, int page) {
@@ -56,9 +78,9 @@ public class GUIManager {
     }
 
     /**
-     * @param reload true : charge les mails hors du thread principal s'ils ne sont pas encore en cache (ouverture,
-     *               changement de page) ; false : affiche le cache tel quel (juste après une suppression).
-     *               Le cache n'est jamais relu par-dessus : il fait foi (voir MailManager#loadPlayerDataAsync).
+     * @param reload true : charge les mails hors du thread principal s'ils ne sont pas encore en mémoire (ouverture,
+     *               changement de page) ; false : affiche la mémoire telle quelle (juste après une suppression).
+     *               La mémoire n'est jamais relue par-dessus : elle fait foi (voir MailManager#loadPlayerDataAsync).
      */
     public void openMailboxGUI(Player viewer, UUID mailOwnerUUID, int page, boolean reload) {
         OfflinePlayer mailOwner = Bukkit.getOfflinePlayer(mailOwnerUUID);
@@ -70,6 +92,10 @@ public class GUIManager {
         }
 
         Runnable render = () -> {
+            // Parti pendant la lecture de la boîte : rien à afficher ni à retenir pour lui
+            if (!viewer.isOnline()) {
+                return;
+            }
             List<Mail> mails = mailManager.getPlayerMails(mailOwnerUUID);
 
             if (mails.isEmpty() && viewer.getUniqueId().equals(mailOwnerUUID)) {
@@ -106,7 +132,7 @@ public class GUIManager {
             }
 
             MailboxHolder holder = new MailboxHolder();
-            Inventory gui = Bukkit.createInventory(holder, configManager.getGuiSize(), title);
+            Inventory gui = createInventory(holder, configManager.getGuiSize(), title);
             holder.inventory = gui;
 
             if (configManager.isFillerEnabled()) {
@@ -135,12 +161,11 @@ public class GUIManager {
 
             currentPlayerPages.put(viewer.getUniqueId(), finalPage);
 
-            new BukkitRunnable() {
-                @Override
-                public void run() {
+            Bukkit.getScheduler().runTask(plugin, () -> {
+                if (viewer.isOnline()) {
                     viewer.openInventory(gui);
                 }
-            }.runTask(plugin);
+            });
         };
         if (reload) {
             mailManager.loadPlayerDataAsync(mailOwnerUUID, render, () -> {
@@ -152,12 +177,17 @@ public class GUIManager {
         }
     }
 
+    @SuppressWarnings("deprecation") // titre en texte à codes § : rendu identique à celui des versions précédentes
+    private static Inventory createInventory(InventoryHolder holder, int size, String title) {
+        return Bukkit.createInventory(holder, size, title);
+    }
+
     private static boolean isControlSlot(int slot, ConfigManager cfgManager) {
         ConfigurationSection prevPageConfig = cfgManager.getGuiItemConfigSection("previous_page_item");
         ConfigurationSection nextPageConfig = cfgManager.getGuiItemConfigSection("next_page_item");
         ConfigurationSection closeConfig = cfgManager.getGuiItemConfigSection("close_item");
         ConfigurationSection deleteAllConfig = cfgManager.getGuiItemConfigSection("delete_all_mails_item");
-        ConfigurationSection infoButtonConfig = cfgManager.getGuiItemConfigSection("info_button_item"); // Nouveau
+        ConfigurationSection infoButtonConfig = cfgManager.getGuiItemConfigSection("info_button_item");
 
         if (prevPageConfig != null && slot == prevPageConfig.getInt("slot", -1)) return true;
         if (nextPageConfig != null && slot == nextPageConfig.getInt("slot", -1)) return true;
@@ -165,7 +195,7 @@ public class GUIManager {
         if (cfgManager.isDeleteAllMailsButtonEnabled() && deleteAllConfig != null && slot == deleteAllConfig.getInt("slot", -1))
             return true;
         if (cfgManager.isInfoButtonEnabled() && infoButtonConfig != null && slot == infoButtonConfig.getInt("slot", -1))
-            return true; // Nouveau
+            return true;
 
         return false;
     }
@@ -186,38 +216,41 @@ public class GUIManager {
 
         List<String> baseLoreConfig = configManager.getFormattedLore(mailItemBaseKey + ".lore",
             "%date%", mailManager.formatDate(mail.getTimestamp())
-            // "%message%" sera traité spécialement
         );
 
-        List<String> finalLore = new ArrayList<>();
-        // Ligne du texte du mail : retrait et couleur de gui.mail_item.message_line (%line% = la ligne)
-        String messageLine = configManager.getRawLine(mailItemBaseKey + ".message_line", "  &f%line%");
-        List<String> formattedMessageLines = mailManager.formatMessageForLore(mail.getMessage())
-            .stream()
-            .map(line -> ChatUtils.color(messageLine.replace("%line%", line)))
-            .collect(Collectors.toList());
+        // Ligne du texte du mail : retrait et couleur de gui.mail_item.message_line (%line% = la ligne). Le texte est
+        // celui d'un joueur : inséré après les couleurs de la ligne, il s'affiche tel qu'il a été tapé.
+        String messageLine = ChatUtils.color(configManager.getRawLine(mailItemBaseKey + ".message_line", "  &f%line%"));
+        List<String> formattedMessageLines = new ArrayList<>();
+        for (String line : mailManager.formatMessageForLore(mail.getMessage())) {
+            formattedMessageLines.add(messageLine.replace("%line%", line));
+        }
 
+        List<String> finalLore = new ArrayList<>();
         for (String loreLineFromConfig : baseLoreConfig) {
             if (loreLineFromConfig.contains("%message%")) {
-                // Si la ligne contient %message%, remplacer cette ligne par toutes les lignes du message formaté
+                // la ligne %message% est remplacée par toutes les lignes du texte
                 finalLore.addAll(formattedMessageLines);
             } else {
-                finalLore.add(loreLineFromConfig); // Ajouter les autres lignes du lore telles quelles
+                finalLore.add(loreLineFromConfig);
             }
         }
-        // Si le placeholder %message% n'était pas dans le lore mais que la ligne "Message:" y était,
-        // on pourrait avoir une logique pour insérer après cette ligne "Message:", mais le placeholder est plus direct.
 
-        ItemBuilder itemBuilder = new ItemBuilder(material).setName(name).setLore(finalLore);
-
-        ItemStack item = itemBuilder.build();
+        ItemStack item = new ItemBuilder(material).setName(name).setLore(finalLore).build();
         ItemMeta meta = item.getItemMeta();
         if (meta != null) {
-            meta.getPersistentDataContainer().set(
-                new org.bukkit.NamespacedKey(plugin, "mail_id"),
-                org.bukkit.persistence.PersistentDataType.STRING,
-                mail.getMailId().toString()
-            );
+            meta.getPersistentDataContainer().set(mailIdKey, PersistentDataType.STRING, mail.getMailId().toString());
+            item.setItemMeta(meta);
+        }
+        return item;
+    }
+
+    /** Item de bouton : marqué avec son rôle pour être reconnu au clic. */
+    private ItemStack button(ItemBuilder builder, String button) {
+        ItemStack item = builder.build();
+        ItemMeta meta = item.getItemMeta();
+        if (meta != null) {
+            meta.getPersistentDataContainer().set(buttonKey, PersistentDataType.STRING, button);
             item.setItemMeta(meta);
         }
         return item;
@@ -228,48 +261,47 @@ public class GUIManager {
         if (prevPageConfig != null && currentPage > 1) {
             Material mat = Material.matchMaterial(prevPageConfig.getString("material", "ARROW"));
             if (mat == null) mat = Material.ARROW;
-            gui.setItem(prevPageConfig.getInt("slot"), new ItemBuilder(mat)
+            gui.setItem(prevPageConfig.getInt("slot"), button(new ItemBuilder(mat)
                 .setName(configManager.getRawMessage("gui.previous_page_item.name"))
-                .setLore(configManager.getFormattedLore("gui.previous_page_item.lore", "%previous_page%", String.valueOf(currentPage - 1)))
-                .build());
+                .setLore(configManager.getFormattedLore("gui.previous_page_item.lore", "%previous_page%", String.valueOf(currentPage - 1))),
+                BUTTON_PREVIOUS));
         }
 
         ConfigurationSection nextPageConfig = configManager.getGuiItemConfigSection("next_page_item");
         if (nextPageConfig != null && currentPage < totalPages) {
             Material mat = Material.matchMaterial(nextPageConfig.getString("material", "ARROW"));
             if (mat == null) mat = Material.ARROW;
-            gui.setItem(nextPageConfig.getInt("slot"), new ItemBuilder(mat)
+            gui.setItem(nextPageConfig.getInt("slot"), button(new ItemBuilder(mat)
                 .setName(configManager.getRawMessage("gui.next_page_item.name"))
-                .setLore(configManager.getFormattedLore("gui.next_page_item.lore", "%next_page%", String.valueOf(currentPage + 1)))
-                .build());
+                .setLore(configManager.getFormattedLore("gui.next_page_item.lore", "%next_page%", String.valueOf(currentPage + 1))),
+                BUTTON_NEXT));
         }
 
         ConfigurationSection closeConfig = configManager.getGuiItemConfigSection("close_item");
         if (closeConfig != null) {
             Material closeMat = Material.matchMaterial(closeConfig.getString("material", "BARRIER"));
             if (closeMat == null) closeMat = Material.BARRIER;
-            gui.setItem(closeConfig.getInt("slot"), new ItemBuilder(closeMat)
+            gui.setItem(closeConfig.getInt("slot"), button(new ItemBuilder(closeMat)
                 .setName(configManager.getRawMessage("gui.close_item.name"))
-                .setLore(configManager.getFormattedLore("gui.close_item.lore"))
-                .build());
+                .setLore(configManager.getFormattedLore("gui.close_item.lore")),
+                BUTTON_CLOSE));
         }
 
         if (isOwnerViewing && configManager.isDeleteAllMailsButtonEnabled()) {
             ConfigurationSection deleteAllConfig = configManager.getGuiItemConfigSection("delete_all_mails_item");
             if (deleteAllConfig != null) {
                 Material mat = Material.matchMaterial(deleteAllConfig.getString("material", "LAVA_BUCKET"));
-                if (mat != null) { // Check if material is valid
-                    gui.setItem(deleteAllConfig.getInt("slot"), new ItemBuilder(mat)
+                if (mat != null) {
+                    gui.setItem(deleteAllConfig.getInt("slot"), button(new ItemBuilder(mat)
                         .setName(configManager.getRawMessage("gui.delete_all_mails_item.name"))
-                        .setLore(configManager.getFormattedLore("gui.delete_all_mails_item.lore"))
-                        .build());
+                        .setLore(configManager.getFormattedLore("gui.delete_all_mails_item.lore")),
+                        BUTTON_DELETE_ALL));
                 } else {
                     plugin.getLogger().warning("Invalid material for delete_all_mails_item: " + deleteAllConfig.getString("material") + ". Item not added.");
                 }
             }
         }
 
-        // Nouveau bouton d'information
         if (configManager.isInfoButtonEnabled()) {
             ConfigurationSection infoConfig = configManager.getGuiItemConfigSection("info_button_item");
             if (infoConfig != null) {
@@ -281,10 +313,10 @@ public class GUIManager {
                 }
                 int slot = infoConfig.getInt("slot", 53); // Slot 53 = en bas à droite pour un GUI de 54 slots
 
-                gui.setItem(slot, new ItemBuilder(mat)
+                gui.setItem(slot, button(new ItemBuilder(mat)
                     .setName(configManager.getRawMessage("gui.info_button_item.name"))
-                    .setLore(configManager.getFormattedLore("gui.info_button_item.lore"))
-                    .build());
+                    .setLore(configManager.getFormattedLore("gui.info_button_item.lore")),
+                    BUTTON_INFO));
             }
         }
     }
@@ -293,7 +325,7 @@ public class GUIManager {
         currentPlayerPages.remove(viewerId);
         UUID owner = viewingMailboxOwner.remove(viewerId);
         if (owner != null) {
-            // Boîte d'un autre joueur consultée par un admin : libérée du cache si plus personne ne s'en sert.
+            // Boîte d'un autre joueur consultée par un admin : libérée de la mémoire si plus personne ne s'en sert.
             mailManager.releaseIfUnused(owner);
         }
     }

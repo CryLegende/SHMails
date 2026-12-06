@@ -22,6 +22,8 @@ Boîte aux lettres en jeu (/mail) : envoi, réponse, notification à la connexio
 - **Titre en première ligne, joueur aveuglé** : le titre du dialogue de réponse est la première ligne du corps, l'icône d'avertissement du client reste seule sur la barre de titre. Le joueur est aveuglé tant que le dialogue est affiché, pour lire le texte sur fond noir ; l'effet est retiré dès qu'il clique un bouton du dialogue, sinon dès qu'il tourne la caméra, se déplace ou ouvre un inventaire, et un joueur déjà aveugle n'est pas touché. Se coupe avec `dialogues.aveugler-pendant-dialogues: false`.
 - **Repli sur le chat** : les clients plus anciens (ViaVersion donne leur version), `dialogues.actif: false` ou une API de dialogues absente gardent la réponse par le chat (« cancel » pour annuler).
 - **Suppression sans mail fantôme** : après un clic droit « supprimer » (ou « tout supprimer »), le menu est reconstruit depuis le cache déjà à jour, au tick suivant, sans relire la base : le mail supprimé ne réapparaît pas. L'item disparaît du menu au moment du clic.
+- **Stockage sur un fil à part** : lectures et écritures de `shmails.db` (ou des fichiers YAML) passent une par une, dans l'ordre, sur un fil dédié, jamais sur le fil principal. Une boîte lue après un envoi ou une suppression les voit toujours, et l'arrêt du serveur (ou un rechargement du plugin) attend que les mails déjà envoyés soient écrits.
+- **Texte tel qu'il a été tapé** : le texte d'un mail s'affiche tel quel dans le menu et pour le staff qui espionne, sans interpréter les codes couleur `&`.
 
 Utilisé sur : **Opale**.
 
@@ -49,7 +51,7 @@ Sans SHNetwork, ou sans les clés `reseau` dans la configuration, le plugin gard
 |---|---|---|---|
 | `/mail` | `/mails` | Ouvre votre boîte ; `/mail <joueur> <message>` envoie un mail. | `shmails.use`, `shmails.send` |
 | `/shmails view <joueur>` | `/shmailadmin`, `/shma` | Consulte la boîte d'un joueur (menu, joueur seulement). | `shmails.admin.view` |
-| `/shmails spy` | `/shmailadmin`, `/shma` | Active ou coupe l'espionnage des mails envoyés (joueur seulement). | `shmails.admin.spy` |
+| `/shmails spy` | `/shmailadmin`, `/shma` | Active ou coupe l'espionnage des mails envoyés (joueur seulement) ; il reste actif d'une connexion à l'autre jusqu'à ce qu'il soit coupé. | `shmails.admin.spy` |
 | `/shmails clear <joueur>` | `/shmailadmin`, `/shma` | Supprime tous les mails d'un joueur. | `shmails.admin.clear` |
 | `/shmails import` | `/shmailadmin`, `/shma` | Mode réseau : reprend en base les mails et espions de ce serveur. | `shmails.admin.import` |
 | `/shmails reload` | `/shmailadmin`, `/shma` | Recharge `config.yml` et `messages.yml` ; si l'un est invalide, rien ne change et le message donne le fichier et l'erreur. `storage_type` et `reseau` demandent un redémarrage. | `shmails.admin.reload` |

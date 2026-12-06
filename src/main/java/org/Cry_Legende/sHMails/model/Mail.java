@@ -2,34 +2,28 @@ package org.Cry_Legende.sHMails.model;
 
 import java.util.UUID;
 
-public class Mail {
+/** Mail texte : expéditeur, destinataire, texte et date d'envoi. Identifié par son mailId. */
+public final class Mail {
     private final UUID mailId;
     private final UUID senderUUID;
     private final String senderName;
     private final UUID recipientUUID;
-    private String message;
+    private final String message;
     private final long timestamp;
-    // boolean read; // Supprimé
 
+    /** Nouveau mail, daté de maintenant. */
     public Mail(UUID senderUUID, String senderName, UUID recipientUUID, String message) {
-        this.mailId = UUID.randomUUID();
-        this.senderUUID = senderUUID;
-        this.senderName = senderName;
-        this.recipientUUID = recipientUUID;
-        this.message = message;
-        this.timestamp = System.currentTimeMillis();
-        // this.read = false; // Supprimé
+        this(UUID.randomUUID(), senderUUID, senderName, recipientUUID, message, System.currentTimeMillis());
     }
 
-    // Constructeur pour le chargement
-    public Mail(UUID mailId, UUID senderUUID, String senderName, UUID recipientUUID, String message, long timestamp /*, boolean read (supprimé) */) {
+    /** Mail relu du stockage. */
+    public Mail(UUID mailId, UUID senderUUID, String senderName, UUID recipientUUID, String message, long timestamp) {
         this.mailId = mailId;
         this.senderUUID = senderUUID;
         this.senderName = senderName;
         this.recipientUUID = recipientUUID;
         this.message = message;
         this.timestamp = timestamp;
-        // this.read = read; // Supprimé
     }
 
     public UUID getMailId() {
@@ -56,17 +50,10 @@ public class Mail {
         return timestamp;
     }
 
-    // public boolean isRead() { return read; } // Supprimé
-    // public void setRead(boolean read) { this.read = read; } // Supprimé
-    public void setMessage(String message) {
-        this.message = message;
-    }
-
     @Override
     public boolean equals(Object o) {
         if (this == o) return true;
-        if (o == null || getClass() != o.getClass()) return false;
-        Mail mail = (Mail) o;
+        if (!(o instanceof Mail mail)) return false;
         return mailId.equals(mail.mailId);
     }
 
