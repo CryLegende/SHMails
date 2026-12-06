@@ -150,8 +150,9 @@ public class ConfigManager {
         return config.getInt("login_notification_delay_ticks", 60);
     }
 
+    /** Au moins 1 : une valeur nulle ou négative ferait boucler le découpage des lignes. */
     public int getMaxMessageLineLength() {
-        return config.getInt("max_message_line_length", 35);
+        return Math.max(1, config.getInt("max_message_line_length", 35));
     }
 
     public String getDateFormat() {
