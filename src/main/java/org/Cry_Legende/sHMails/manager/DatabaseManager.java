@@ -109,10 +109,12 @@ public class DatabaseManager {
         return mails;
     }
 
-    public void deleteMail(UUID mailId) throws SQLException {
+    /** Retire le mail de la boîte de ce joueur seulement (un admin qui répond depuis la boîte d'un autre n'y touche pas). */
+    public void deleteMail(UUID recipientUUID, UUID mailId) throws SQLException {
         try (Connection conn = connect();
-             PreparedStatement pstmt = conn.prepareStatement("DELETE FROM " + TABLE_NAME + " WHERE mail_id = ?")) {
+             PreparedStatement pstmt = conn.prepareStatement("DELETE FROM " + TABLE_NAME + " WHERE mail_id = ? AND recipient_uuid = ?")) {
             pstmt.setString(1, mailId.toString());
+            pstmt.setString(2, recipientUUID.toString());
             pstmt.executeUpdate();
         }
     }

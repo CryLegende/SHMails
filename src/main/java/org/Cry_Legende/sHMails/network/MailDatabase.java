@@ -157,10 +157,12 @@ public final class MailDatabase {
         }
     }
 
-    public void deleteMail(UUID mailId) throws SQLException {
+    /** Retire le mail de la boîte de ce joueur seulement (un admin qui répond depuis la boîte d'un autre n'y touche pas). */
+    public void deleteMail(UUID recipient, UUID mailId) throws SQLException {
         try (Connection c = pool.getConnection();
-             PreparedStatement ps = c.prepareStatement("DELETE FROM " + MAILS + " WHERE mail_id = ?")) {
+             PreparedStatement ps = c.prepareStatement("DELETE FROM " + MAILS + " WHERE mail_id = ? AND recipient_uuid = ?")) {
             ps.setString(1, mailId.toString());
+            ps.setString(2, recipient.toString());
             ps.executeUpdate();
         }
     }

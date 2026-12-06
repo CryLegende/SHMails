@@ -68,12 +68,28 @@ class DatabaseManagerTest {
         assertEquals(List.of(recent, old), box); // du plus récent au plus ancien
         assertEquals("texte &k tel quel", box.getFirst().getMessage());
         assertEquals(3, db.loadAllMails().size());
-        db.deleteMail(old.getMailId());
+        db.deleteMail(A, old.getMailId());
         assertEquals(List.of(recent), db.loadMailsForPlayer(A));
         db.deleteAllMailsForPlayer(A);
         assertTrue(db.loadMailsForPlayer(A).isEmpty());
         assertEquals(List.of(other), db.loadMailsForPlayer(B));
         assertThrows(SQLException.class, () -> db.insertMail(other)); // même identifiant : jamais deux fois
+    }
+
+    /**
+     * Réponse d'un admin depuis la boîte d'un joueur : le mail d'origine est retiré de la boîte de l'admin, qui ne le
+     * contient pas. Hors mémoire (admin parti, ou boîte jamais lue depuis un rechargement), la base ne doit rien perdre.
+     */
+    @Test
+    void deleteOnlyFromTheOwnersBox() throws SQLException {
+        DatabaseManager db = new DatabaseManager(dir.toFile());
+        db.initializeDatabase();
+        Mail forA = new Mail(UUID.randomUUID(), B, "Bob", A, "pour A", 1000);
+        db.insertMail(forA);
+        db.deleteMail(B, forA.getMailId());
+        assertEquals(List.of(forA), db.loadMailsForPlayer(A));
+        db.deleteMail(A, forA.getMailId());
+        assertTrue(db.loadMailsForPlayer(A).isEmpty());
     }
 
     @Test
