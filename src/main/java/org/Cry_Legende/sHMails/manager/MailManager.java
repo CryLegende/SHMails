@@ -20,6 +20,7 @@ import java.util.Comparator;
 import java.util.Date;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.logging.Level;
 import java.util.regex.Pattern;
 
@@ -36,6 +37,8 @@ public class MailManager {
 
     /** Découpe aux espaces, sauf à l'intérieur de guillemets (texte qui en contient). */
     private static final Pattern WORD_SPLIT = Pattern.compile(" (?=([^\"]*\"[^\"]*\")*[^\"]*$)");
+    /** Droit de /shmails spy, vérifié aussi à chaque ligne d'espionnage. */
+    public static final String SPY_PERMISSION = "shmails.admin.spy";
 
     private final SHMails plugin;
     private final ConfigManager configManager;
@@ -179,15 +182,23 @@ public class MailManager {
             configManager.playSound(senderOnline, "mail_sent");
         }
 
-        String spyMessage = spyLine(configManager, senderName, recipientName != null ? recipientName : "Inconnu", messageContent);
-        for (UUID spyUUID : plugin.getMailSpies()) {
-            Player spy = Bukkit.getPlayer(spyUUID);
-            if (spy != null && spy.isOnline()) {
-                spy.sendMessage(spyMessage);
-            }
-        }
+        tellSpies(plugin.getMailSpies(), Bukkit::getPlayer,
+            spyLine(configManager, senderName, recipientName != null ? recipientName : "Inconnu", messageContent));
 
         releaseIfUnused(recipientUUID);
+    }
+
+    /**
+     * Envoie la ligne d'espionnage aux admins qui espionnent, s'ils sont en ligne et ont encore shmails.admin.spy :
+     * l'espionnage reste allumé d'une connexion à l'autre, un admin qui a perdu ce droit ne lit plus les mails.
+     */
+    public static void tellSpies(Iterable<UUID> spies, Function<UUID, Player> players, String line) {
+        for (UUID spyUUID : spies) {
+            Player spy = players.apply(spyUUID);
+            if (spy != null && spy.isOnline() && spy.hasPermission(SPY_PERMISSION)) {
+                spy.sendMessage(line);
+            }
+        }
     }
 
     /**
@@ -228,7 +239,7 @@ public class MailManager {
             if (mails.removeIf(mail -> mail.getMailId().equals(mailId))) {
                 cache.changed(playerUUID);
                 if (databaseManager != null) {
-                    write("Mail " + mailId + " non supprimé", () -> databaseManager.deleteMail(mailId));
+                    write("Mail " + mailId + " non supprimé", () -> databaseManager.deleteMail(playerUUID, mailId));
                 } else {
                     saveBoxLater(playerUUID, mails);
                 }
@@ -237,7 +248,7 @@ public class MailManager {
             // Boîte plus en mémoire (son propriétaire est parti en répondant) : supprimé dans le stockage, sans la charger ici
             cache.changed(playerUUID);
             if (databaseManager != null) {
-                write("Mail " + mailId + " non supprimé", () -> databaseManager.deleteMail(mailId));
+                write("Mail " + mailId + " non supprimé", () -> databaseManager.deleteMail(playerUUID, mailId));
             } else {
                 storage.submit(() -> {
                     List<Mail> stored = loadPlayerDataFromFile(playerUUID);

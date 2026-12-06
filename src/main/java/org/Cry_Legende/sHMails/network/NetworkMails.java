@@ -325,14 +325,8 @@ public final class NetworkMails {
     }
 
     private void tellSpies(Mail mail, String recipientName) {
-        String spyMessage = MailManager.spyLine(plugin.getConfigManager(), mail.getSenderName(),
-            recipientName != null ? recipientName : "Inconnu", mail.getMessage());
-        for (UUID spyUuid : plugin.getMailSpies()) {
-            Player spy = Bukkit.getPlayer(spyUuid);
-            if (spy != null && spy.isOnline()) {
-                spy.sendMessage(spyMessage);
-            }
-        }
+        MailManager.tellSpies(plugin.getMailSpies(), Bukkit::getPlayer, MailManager.spyLine(plugin.getConfigManager(),
+            mail.getSenderName(), recipientName != null ? recipientName : "Inconnu", mail.getMessage()));
     }
 
     /** Ajoute le mail à la boîte du destinataire si ce serveur la garde en mémoire (sans doublon). */
@@ -356,7 +350,7 @@ public final class NetworkMails {
         bump(owner);
         submit(() -> {
             try {
-                db.deleteMail(mailId);
+                db.deleteMail(owner, mailId);
             } catch (SQLException e) {
                 plugin.getLogger().log(Level.SEVERE, "Mail " + mailId + " non supprimé en base : " + e.getMessage());
                 return;

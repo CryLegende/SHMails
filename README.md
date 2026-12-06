@@ -51,7 +51,7 @@ Sans SHNetwork, ou sans les clés `reseau` dans la configuration, le plugin gard
 |---|---|---|---|
 | `/mail` | `/mails` | Ouvre votre boîte ; `/mail <joueur> <message>` envoie un mail. | `shmails.use`, `shmails.send` |
 | `/shmails view <joueur>` | `/shmailadmin`, `/shma` | Consulte la boîte d'un joueur (menu, joueur seulement). | `shmails.admin.view` |
-| `/shmails spy` | `/shmailadmin`, `/shma` | Active ou coupe l'espionnage des mails envoyés (joueur seulement) ; il reste actif d'une connexion à l'autre jusqu'à ce qu'il soit coupé. | `shmails.admin.spy` |
+| `/shmails spy` | `/shmailadmin`, `/shma` | Active ou coupe l'espionnage des mails envoyés (joueur seulement) ; il reste actif d'une connexion à l'autre jusqu'à ce qu'il soit coupé, et seulement tant que le compte a `shmails.admin.spy`. | `shmails.admin.spy` |
 | `/shmails clear <joueur>` | `/shmailadmin`, `/shma` | Supprime tous les mails d'un joueur. | `shmails.admin.clear` |
 | `/shmails import` | `/shmailadmin`, `/shma` | Mode réseau : reprend en base les mails et espions de ce serveur. | `shmails.admin.import` |
 | `/shmails reload` | `/shmailadmin`, `/shma` | Recharge `config.yml` et `messages.yml` ; si l'un est invalide, rien ne change et le message donne le fichier et l'erreur. `storage_type` et `reseau` demandent un redémarrage. | `shmails.admin.reload` |
@@ -67,7 +67,7 @@ Sans SHNetwork, ou sans les clés `reseau` dans la configuration, le plugin gard
 | `shmails.admin` | Toutes les sous-commandes de `/shmails` (parent des six suivantes). | `op` |
 | `shmails.admin.view` | `/shmails view` : voir les mails d'un autre joueur. | `op` |
 | `shmails.admin.view.interact` | Interagir (répondre/supprimer) avec les mails lors de la visualisation admin. | `op` |
-| `shmails.admin.spy` | `/shmails spy` : espionner les mails envoyés. | `op` |
+| `shmails.admin.spy` | `/shmails spy` : espionner les mails envoyés (sans ce droit, plus aucune ligne d'espionnage, même allumé). | `op` |
 | `shmails.admin.reload` | `/shmails reload` : recharger la configuration. | `op` |
 | `shmails.admin.clear` | `/shmails clear` : supprimer les mails d'un joueur. | `op` |
 | `shmails.admin.import` | `/shmails import` : mode réseau, reprendre en base partagée les mails de ce serveur. | `op` |
