@@ -34,7 +34,7 @@ import java.util.regex.Pattern;
  */
 public class MailManager {
 
-    /** Découpe aux espaces, sauf à l'intérieur de guillemets. */
+    /** Découpe aux espaces, sauf à l'intérieur de guillemets (texte qui en contient). */
     private static final Pattern WORD_SPLIT = Pattern.compile(" (?=([^\"]*\"[^\"]*\")*[^\"]*$)");
 
     private final SHMails plugin;
@@ -43,8 +43,11 @@ public class MailManager {
     private final DatabaseManager databaseManager;
     private final StorageThread storage;
     private final MailboxCache cache = new MailboxCache();
-    // Motif de date_format, relu au reload ; un SimpleDateFormat n'est pas partageable entre threads, il est créé à l'usage
+    // Motif de date_format, relu au reload
     private volatile String datePattern;
+    // Format de date gardé d'un menu à l'autre (le créer coûtait un dixième du menu) ; pas partageable entre fils : sous verrou
+    private SimpleDateFormat dateFormat;
+    private String dateFormatPattern;
     // Non nul seulement avec SHNetwork : les boîtes sont alors dans la base partagée et le cache local n'est pas utilisé
     private volatile NetworkMails network;
 
@@ -284,9 +287,14 @@ public class MailManager {
         return getPlayerMails(playerUUID).size();
     }
 
-    public String formatDate(long timestamp) {
+    public synchronized String formatDate(long timestamp) {
         try {
-            return new SimpleDateFormat(datePattern).format(new Date(timestamp));
+            String pattern = datePattern;
+            if (dateFormat == null || !pattern.equals(dateFormatPattern)) {
+                dateFormat = new SimpleDateFormat(pattern);
+                dateFormatPattern = pattern;
+            }
+            return dateFormat.format(new Date(timestamp));
         } catch (Exception e) {
             plugin.getLogger().warning("Failed to format date: " + timestamp + " with format " + configManager.getDateFormat());
             return "Date Error";
@@ -306,7 +314,9 @@ public class MailManager {
     static List<String> wrap(String message, int maxLength) {
         List<String> loreLines = new ArrayList<>();
         StringBuilder currentLine = new StringBuilder();
-        for (String word : WORD_SPLIT.split(message)) {
+        // Sans guillemet, le motif coupe à chaque espace : découpe directe, sans parcourir la fin du texte à chaque espace
+        String[] words = message.indexOf('"') < 0 ? message.split(" ") : WORD_SPLIT.split(message);
+        for (String word : words) {
             if (currentLine.length() + word.length() + (currentLine.length() > 0 ? 1 : 0) > maxLength) {
                 if (currentLine.length() > 0) loreLines.add(currentLine.toString());
                 currentLine = new StringBuilder(word);

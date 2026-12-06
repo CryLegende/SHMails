@@ -53,6 +53,21 @@ class MailManagerWrapTest {
     }
 
     @Test
+    void sameLinesAsBeforeWithoutQuotes() {
+        Random random = new Random(11);
+        String alphabet = "abcdefghij    &é,.!";
+        for (int n = 0; n < 20_000; n++) {
+            StringBuilder text = new StringBuilder();
+            int length = 1 + random.nextInt(256);
+            for (int i = 0; i < length; i++) {
+                text.append(alphabet.charAt(random.nextInt(alphabet.length())));
+            }
+            int max = 5 + random.nextInt(40);
+            assertEquals(reference(text.toString(), max), MailManager.wrap(text.toString(), max), text.toString());
+        }
+    }
+
+    @Test
     void longWordIsCut() {
         assertEquals(List.of("abcde", "fghij", "k"), MailManager.wrap("abcdefghijk", 5));
         assertEquals(List.of("salut toi,", "ça va ?"), MailManager.wrap("salut toi, ça va ?", 10));

@@ -18,8 +18,10 @@ import org.bukkit.persistence.PersistentDataType;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -138,21 +140,23 @@ public class GUIManager {
             if (configManager.isFillerEnabled()) {
                 Material fillerMat = configManager.getFillerMaterial();
                 ItemStack filler = new ItemBuilder(fillerMat).setName(configManager.getFillerName()).build();
+                Set<Integer> controlSlots = controlSlots(configManager);
                 for (int i = 0; i < gui.getSize(); i++) {
-                    if (!mailSlots.contains(i) && !isControlSlot(i, configManager)) {
+                    if (!mailSlots.contains(i) && !controlSlots.contains(i)) {
                         gui.setItem(i, filler);
                     }
                 }
             }
 
             int startIndex = (finalPage - 1) * itemsPerPage;
+            Material mailMaterial = mailMaterial();
             for (int i = 0; i < itemsPerPage; i++) {
                 int mailIndex = startIndex + i;
                 if (mailIndex < mails.size()) {
                     Mail mail = mails.get(mailIndex);
                     int slotToPlace = mailSlots.get(i);
                     if (slotToPlace < gui.getSize()) {
-                        gui.setItem(slotToPlace, createMailItem(mail));
+                        gui.setItem(slotToPlace, createMailItem(mail, mailMaterial));
                     }
                 }
             }
@@ -182,33 +186,36 @@ public class GUIManager {
         return Bukkit.createInventory(holder, size, title);
     }
 
-    private static boolean isControlSlot(int slot, ConfigManager cfgManager) {
+    /** Cases des boutons (laissées sans vitre de remplissage), lues une fois par menu. */
+    private static Set<Integer> controlSlots(ConfigManager cfgManager) {
+        Set<Integer> slots = new HashSet<>();
         ConfigurationSection prevPageConfig = cfgManager.getGuiItemConfigSection("previous_page_item");
         ConfigurationSection nextPageConfig = cfgManager.getGuiItemConfigSection("next_page_item");
         ConfigurationSection closeConfig = cfgManager.getGuiItemConfigSection("close_item");
         ConfigurationSection deleteAllConfig = cfgManager.getGuiItemConfigSection("delete_all_mails_item");
         ConfigurationSection infoButtonConfig = cfgManager.getGuiItemConfigSection("info_button_item");
 
-        if (prevPageConfig != null && slot == prevPageConfig.getInt("slot", -1)) return true;
-        if (nextPageConfig != null && slot == nextPageConfig.getInt("slot", -1)) return true;
-        if (closeConfig != null && slot == closeConfig.getInt("slot", -1)) return true;
-        if (cfgManager.isDeleteAllMailsButtonEnabled() && deleteAllConfig != null && slot == deleteAllConfig.getInt("slot", -1))
-            return true;
-        if (cfgManager.isInfoButtonEnabled() && infoButtonConfig != null && slot == infoButtonConfig.getInt("slot", -1))
-            return true;
-
-        return false;
+        if (prevPageConfig != null) slots.add(prevPageConfig.getInt("slot", -1));
+        if (nextPageConfig != null) slots.add(nextPageConfig.getInt("slot", -1));
+        if (closeConfig != null) slots.add(closeConfig.getInt("slot", -1));
+        if (cfgManager.isDeleteAllMailsButtonEnabled() && deleteAllConfig != null) slots.add(deleteAllConfig.getInt("slot", -1));
+        if (cfgManager.isInfoButtonEnabled() && infoButtonConfig != null) slots.add(infoButtonConfig.getInt("slot", -1));
+        return slots;
     }
 
 
-    private ItemStack createMailItem(Mail mail) {
-        String mailItemBaseKey = "gui.mail_item";
-
-        Material material = Material.matchMaterial(configManager.getRawMessage(mailItemBaseKey + ".material", "PAPER").toUpperCase());
+    /** Matière des mails (gui.mail_item.material), lue une fois par menu. */
+    private Material mailMaterial() {
+        Material material = Material.matchMaterial(configManager.getRawMessage("gui.mail_item.material", "PAPER").toUpperCase());
         if (material == null) {
-            plugin.getLogger().warning("Invalid mail item material: " + configManager.getRawMessage(mailItemBaseKey + ".material") + ". Defaulting to PAPER.");
+            plugin.getLogger().warning("Invalid mail item material: " + configManager.getRawMessage("gui.mail_item.material") + ". Defaulting to PAPER.");
             material = Material.PAPER;
         }
+        return material;
+    }
+
+    private ItemStack createMailItem(Mail mail, Material material) {
+        String mailItemBaseKey = "gui.mail_item";
 
         String name = configManager.getRawMessage(mailItemBaseKey + ".name",
             "%sender%", mail.getSenderName() != null ? mail.getSenderName() : configManager.getRawMessage("messages.unknown_name")
