@@ -6,7 +6,7 @@ author: Cry_Legende
 description: "Boîte aux lettres en jeu (/mail) : envoi, réponse, notification à la connexion et outils staff."
 # ViaVersion : version du client pour la réponse par dialogue. SHNetwork est facultatif : sans lui, les mails restent
 # dans le stockage de ce serveur comme avant.
-softdepend: [ViaVersion, SHNetwork]
+softdepend: [ViaVersion, SHNetwork, PlaceholderAPI]
 # Chargées par Paper dans le classloader du plugin : le serveur n'embarque que les pilotes MySQL et SQLite.
 # Seul le mode réseau (mails en MariaDB) s'en sert.
 libraries:

@@ -43,7 +43,9 @@ Sans SHNetwork, ou sans les clés `reseau` dans la configuration, le plugin gard
 
 ## Dépendances
 
-- Optionnelles : `ViaVersion` (version du client pour choisir dialogue ou chat ; sans lui tous les clients sont considérés compatibles), `SHNetwork` (mode réseau)
+- Optionnelles : `ViaVersion` (version du client pour choisir dialogue ou chat ; sans lui tous les clients sont considérés compatibles), `SHNetwork` (mode réseau), `PlaceholderAPI` (placeholder `%shmails_espion%`)
+
+Le placeholder `%shmails_espion%` vaut `oui` quand le joueur espionne les mails (`/shmails spy` allumé et `shmails.admin.spy`), `non` sinon.
 
 ## Commandes
 

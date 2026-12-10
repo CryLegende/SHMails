@@ -17,6 +17,9 @@
 # /shmails est la racine d'administration. Sans aucun droit d'administration, il se comporte comme /mail.
 # Les messages sont dans messages.yml ; ce fichier garde les réglages, les sons, le menu et les dialogues.
 #
+# Placeholder (PlaceholderAPI) :
+#   %shmails_espion%              « oui » si le joueur espionne les mails (spy allumé et shmails.admin.spy), « non » sinon.
+#
 # Permissions :
 #   shmails.use, shmails.send                        Ouvrir sa boîte, envoyer un mail (par défaut : tous).
 #   shmails.admin                                    Toutes les sous-commandes de /shmails (op par défaut).

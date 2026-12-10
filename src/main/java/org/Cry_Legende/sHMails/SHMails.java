@@ -68,6 +68,8 @@ public class SHMails extends JavaPlugin {
     private FileConfiguration spiesConfig;
 
 
+    private Runnable retirerPapi;
+
     @Override
     public void onEnable() {
         instance = this;
@@ -112,11 +114,17 @@ public class SHMails extends JavaPlugin {
 
         registerCommands();
         registerListeners();
+        if (Bukkit.getPluginManager().isPluginEnabled("PlaceholderAPI")) {
+            retirerPapi = LienPapi.enregistrer(this);
+        }
 
     }
 
     @Override
     public void onDisable() {
+        if (retirerPapi != null) {
+            retirerPapi.run();
+        }
         if (replyDialogs != null) {
             replyDialogs.shutdown();
         }
