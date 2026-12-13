@@ -2,7 +2,6 @@ package org.Cry_Legende.sHMails.manager;
 
 import org.Cry_Legende.sHMails.SHMails;
 import org.Cry_Legende.sHMails.model.Mail;
-import org.Cry_Legende.sHMails.network.NetworkMails;
 import org.Cry_Legende.sHMails.utils.ChatUtils;
 import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
@@ -27,11 +26,9 @@ import java.util.regex.Pattern;
 /**
  * Boîtes aux lettres : envoi, suppression, chargement.
  * <p>
- * Stockage local (sans SHNetwork) : la mémoire fait foi ({@link MailboxCache}) et n'est modifiée que sur le fil principal ;
+ * La mémoire fait foi ({@link MailboxCache}) et n'est modifiée que sur le fil principal ;
  * chaque modification est ensuite écrite par le fil de stockage ({@link StorageThread}), qui fait aussi toutes les
  * lectures, dans l'ordre des demandes. Aucune lecture ni écriture de SQLite ou des fichiers sur le fil principal.
- * <p>
- * Mode réseau : tout passe par {@link NetworkMails}.
  */
 public class MailManager {
 
@@ -51,8 +48,6 @@ public class MailManager {
     // Format de date gardé d'un menu à l'autre (le créer coûtait un dixième du menu) ; pas partageable entre fils : sous verrou
     private SimpleDateFormat dateFormat;
     private String dateFormatPattern;
-    // Non nul seulement avec SHNetwork : les boîtes sont alors dans la base partagée et le cache local n'est pas utilisé
-    private volatile NetworkMails network;
 
     public MailManager(SHMails plugin) {
         this.plugin = plugin;
@@ -67,10 +62,6 @@ public class MailManager {
         this.datePattern = configManager.getDateFormat();
     }
 
-    public void setNetwork(NetworkMails network) {
-        this.network = network;
-    }
-
     /** Arrêt du plugin : termine les lectures et écritures déjà demandées. */
     public void stop() {
         if (!storage.stop(10)) {
@@ -83,28 +74,11 @@ public class MailManager {
      * lecture du stockage sur le fil appelant. Liste à ne modifier que par les méthodes de cette classe.
      */
     public List<Mail> getPlayerMails(UUID playerUUID) {
-        NetworkMails net = network;
-        if (net != null) {
-            return net.mails(playerUUID);
-        }
         return cache.get(playerUUID);
     }
 
     public void sendMail(UUID senderUUID, String senderName, UUID recipientUUID, String messageContent) {
         sendMail(senderUUID, senderName, recipientUUID, messageContent, (Runnable) null);
-    }
-
-    /**
-     * @param recipientName pseudo exact du destinataire s'il est connu de l'appelant (utilisé en mode réseau pour les
-     *                      messages quand ce serveur ne connaît pas le joueur), sinon null
-     */
-    public void sendMail(UUID senderUUID, String senderName, UUID recipientUUID, String recipientName, String messageContent, Runnable onDelivered) {
-        NetworkMails net = network;
-        if (net != null) {
-            net.send(senderUUID, senderName, recipientUUID, recipientName, messageContent, onDelivered);
-            return;
-        }
-        sendMail(senderUUID, senderName, recipientUUID, messageContent, onDelivered);
     }
 
     /**
@@ -114,11 +88,6 @@ public class MailManager {
      * @param onDelivered lancé sur le fil principal une fois le mail remis, jamais si la boîte est pleine (peut être null)
      */
     public void sendMail(UUID senderUUID, String senderName, UUID recipientUUID, String messageContent, Runnable onDelivered) {
-        NetworkMails net = network;
-        if (net != null) {
-            net.send(senderUUID, senderName, recipientUUID, null, messageContent, onDelivered);
-            return;
-        }
         loadPlayerDataAsync(recipientUUID,
             () -> deliver(senderUUID, senderName, recipientUUID, messageContent, onDelivered),
             () -> {
@@ -218,22 +187,11 @@ public class MailManager {
         if (Bukkit.getPlayer(playerUUID) != null) return;
         GUIManager guiManager = plugin.getGuiManager();
         if (guiManager != null && guiManager.isViewedByAdmin(playerUUID)) return;
-        NetworkMails net = network;
-        if (net != null) {
-            net.drop(playerUUID);
-            return;
-        }
         cache.remove(playerUUID);
     }
 
     /** Fil principal. */
     public void deleteMail(UUID playerUUID, UUID mailId) {
-        NetworkMails net = network;
-        if (net != null) {
-            net.deleteMail(playerUUID, mailId);
-            releaseIfUnused(playerUUID); // réponse remise après le départ de son auteur
-            return;
-        }
         List<Mail> mails = cache.box(playerUUID);
         if (mails != null) {
             if (mails.removeIf(mail -> mail.getMailId().equals(mailId))) {
@@ -263,11 +221,6 @@ public class MailManager {
 
     /** Fil principal. Une boîte hors mémoire (/shmails clear d'un joueur hors ligne) est vidée sans être chargée. */
     public void deleteAllMailsForPlayer(UUID playerUUID) {
-        NetworkMails net = network;
-        if (net != null) {
-            net.clearBox(playerUUID);
-            return;
-        }
         List<Mail> mails = cache.box(playerUUID);
         if (mails != null && mails.isEmpty()) return;
         if (mails != null) {
@@ -367,12 +320,6 @@ public class MailManager {
      * @param onFailedCallback lancé sur le fil principal si la boîte ne peut pas être lue (peut être null)
      */
     public void loadPlayerDataAsync(UUID playerUUID, Runnable onLoadedCallback, Runnable onFailedCallback) {
-        NetworkMails net = network;
-        if (net != null) {
-            net.ensureLoaded(playerUUID, onLoadedCallback != null ? onLoadedCallback : () -> {
-            }, onFailedCallback);
-            return;
-        }
         if (cache.contains(playerUUID)) {
             if (onLoadedCallback != null) onMain(onLoadedCallback);
             return;
@@ -401,37 +348,9 @@ public class MailManager {
 
     /** Départ du joueur : sa boîte quitte la mémoire, sauf si un admin la consulte. Peut être appelé d'un fil de monde. */
     public void unloadPlayerData(UUID playerUUID) {
-        NetworkMails net = network;
-        if (net != null) {
-            net.drop(playerUUID);
-            return;
-        }
         GUIManager guiManager = plugin.getGuiManager();
         if (guiManager != null && guiManager.isViewedByAdmin(playerUUID)) return;
         cache.remove(playerUUID);
-    }
-
-    /**
-     * Tous les mails du stockage local de ce serveur (SQLite ou fichiers YAML), pour la reprise en base partagée.
-     * À appeler hors du fil principal.
-     */
-    public List<Mail> readAllLocalMails() throws SQLException {
-        if (databaseManager != null) {
-            return databaseManager.loadAllMails();
-        }
-        List<Mail> all = new ArrayList<>();
-        File[] files = new File(plugin.getDataFolder(), "data").listFiles((dir, name) -> name.endsWith(".yml"));
-        if (files != null) {
-            for (File file : files) {
-                try {
-                    UUID owner = UUID.fromString(file.getName().substring(0, file.getName().length() - ".yml".length()));
-                    all.addAll(loadPlayerDataFromFile(owner));
-                } catch (IllegalArgumentException notAPlayer) {
-                    // fichier qui n'est pas une boîte
-                }
-            }
-        }
-        return all;
     }
 
     /** Lance la tâche sur le fil principal : tout de suite si on y est déjà, sinon au tick suivant. */

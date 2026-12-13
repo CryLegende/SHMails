@@ -86,8 +86,7 @@ public class GUIManager {
      */
     public void openMailboxGUI(Player viewer, UUID mailOwnerUUID, int page, boolean reload) {
         OfflinePlayer mailOwner = Bukkit.getOfflinePlayer(mailOwnerUUID);
-        // En réseau, le propriétaire peut n'être jamais venu sur ce serveur : la commande qui a choisi la boîte l'a déjà vérifié
-        if (plugin.getNetwork() == null && !mailOwner.hasPlayedBefore() && !mailOwner.isOnline()) {
+        if (!mailOwner.hasPlayedBefore() && !mailOwner.isOnline()) {
             viewer.sendMessage(configManager.getMessage("player_not_found", "%player%", mailOwnerUUID.toString()));
             configManager.playSound(viewer, "action_error");
             return;
@@ -124,7 +123,7 @@ public class GUIManager {
 
             String title;
             if (!viewer.getUniqueId().equals(mailOwnerUUID)) {
-                String ownerName = plugin.getNetwork() != null ? plugin.getNetwork().nameOf(mailOwnerUUID, null) : mailOwner.getName();
+                String ownerName = mailOwner.getName();
                 title = configManager.getAdminGuiTitlePrefix()
                     + (ownerName != null ? ownerName : configManager.getRawMessage("messages.unknown_name"))
                     + configManager.getRawMessage("messages.admin_mails_view_title_pages",

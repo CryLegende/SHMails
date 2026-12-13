@@ -63,7 +63,7 @@ public class PlayerChatListener implements Listener {
 
         // Envoyer le nouveau mail (la réponse). Le mail d'origine n'est supprimé (de la boîte de celui qui répond)
         // qu'une fois la réponse remise : si la boîte du destinataire est pleine, il reste.
-        mailManager.sendMail(playerId, player.getName(), pending.senderUuid(), pending.senderName(), messageContent, () -> {
+        mailManager.sendMail(playerId, player.getName(), pending.senderUuid(), messageContent, () -> {
             mailManager.deleteMail(playerId, pending.mailId());
             if (player.isOnline()) {
                 player.sendMessage(configManager.getMessage("reply_message_sent", "%recipient%", pending.senderName()));

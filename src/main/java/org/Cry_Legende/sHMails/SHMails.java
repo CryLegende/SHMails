@@ -12,10 +12,6 @@ import org.Cry_Legende.sHMails.manager.DatabaseManager;
 import org.Cry_Legende.sHMails.manager.GUIManager;
 import org.Cry_Legende.sHMails.manager.MailManager;
 import org.Cry_Legende.sHMails.model.PendingChatReply;
-import org.Cry_Legende.sHMails.network.MailDatabase;
-import org.Cry_Legende.sHMails.network.NetworkLink;
-import org.Cry_Legende.sHMails.network.NetworkMails;
-import org.Cry_Legende.sHMails.network.ShNetworkLink;
 import org.bukkit.Bukkit;
 import org.bukkit.command.CommandSender;
 import org.bukkit.configuration.InvalidConfigurationException;
@@ -32,7 +28,6 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
 import java.text.SimpleDateFormat;
-import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -56,8 +51,6 @@ public class SHMails extends JavaPlugin {
     private DialogBlindness blindness;
     /** Admins qui espionnent les mails ; concurrent : un départ peut l'écrire depuis un fil de monde. */
     private final Set<UUID> mailSpies = ConcurrentHashMap.newKeySet();
-    // Non nul seulement avec SHNetwork : boîtes et espions sont dans la base partagée
-    private NetworkMails network;
     /** Fil principal du serveur ; sur DivineMC, Bukkit.isPrimaryThread() répond aussi vrai sur les fils de monde. */
     private Thread mainThread;
 
@@ -86,10 +79,7 @@ public class SHMails extends JavaPlugin {
 
         this.configManager = new ConfigManager(this);
         blindness = new DialogBlindness(this, getConfig().getBoolean("dialogues.aveugler-pendant-dialogues", true));
-        boolean networkWanted = networkWanted();
-        if (!networkWanted) {
-            loadSpies(); // Charger les spies avant tout
-        }
+        loadSpies(); // Charger les spies avant tout
 
         if (configManager.getStorageType().equalsIgnoreCase("sqlite")) {
             this.databaseManager = new DatabaseManager(getDataFolder());
@@ -105,12 +95,6 @@ public class SHMails extends JavaPlugin {
 
         this.mailManager = new MailManager(this);
         this.guiManager = new GUIManager(this);
-        if (networkWanted) {
-            enableNetwork();
-            if (network == null) {
-                loadSpies(); // base partagée inutilisable : espions locaux comme sans SHNetwork
-            }
-        }
 
         registerCommands();
         registerListeners();
@@ -131,14 +115,9 @@ public class SHMails extends JavaPlugin {
         if (blindness != null) {
             blindness.shutdown();
         }
-        if (network == null) {
-            saveSpies();
-        }
+        saveSpies();
         if (mailManager != null) {
             mailManager.stop(); // écritures déjà demandées terminées avant de rendre la main
-        }
-        if (network != null) {
-            network.stop();
         }
         chatReplies.clear();
     }
@@ -174,7 +153,7 @@ public class SHMails extends JavaPlugin {
      * Relit config.yml et messages.yml, reprend date_format et réapplique tout ce qui est lu à l'usage (messages,
      * sons, menu, dialogues, limites). Si un fichier est invalide, rien n'est appliqué : l'ancienne configuration
      * reste en place et l'expéditeur reçoit le fichier et l'erreur. Ne touche ni aux mails, ni à spies.yml, ni à la
-     * base ; storage_type et la section reseau demandent un redémarrage.
+     * base ; storage_type demande un redémarrage.
      *
      * @return vrai si tout a été rechargé
      */
@@ -258,55 +237,7 @@ public class SHMails extends JavaPlugin {
         }
     }
 
-    /** Mode réseau voulu : SHNetwork chargé et reseau.actif vrai (par défaut). */
-    private boolean networkWanted() {
-        return getConfig().getBoolean("reseau.actif", true) && Bukkit.getPluginManager().isPluginEnabled("SHNetwork");
-    }
-
-    /**
-     * Passe en mode réseau : boîtes et espions dans la base partagée. Les classes qui touchent à SHNetwork ne sont
-     * chargées qu'ici : sans lui, le plugin se comporte exactement comme avant.
-     */
-    private void enableNetwork() {
-        MailDatabase db = null;
-        try {
-            NetworkLink link = ShNetworkLink.open();
-            db = new MailDatabase(
-                getConfig().getString("reseau.base-de-donnees.url"),
-                getConfig().getString("reseau.base-de-donnees.utilisateur"),
-                getConfig().getString("reseau.base-de-donnees.mot-de-passe"),
-                Math.max(250, getConfig().getInt("reseau.base-de-donnees.delai-ms", 3000)));
-            db.createTables();
-            Duration wait = Duration.ofSeconds(Math.max(1, getConfig().getInt("reseau.attente-max-secondes", 10)));
-            String channel = getConfig().getString("reseau.canal", "shmails").toLowerCase();
-            String registry = getConfig().getString("reseau.table-premieres-connexions", "Global.sh_track_firstseen");
-            if (!registry.matches("[A-Za-z0-9_.]*")) {
-                getLogger().warning("reseau.table-premieres-connexions ignorée (nom de table invalide) : " + registry);
-                registry = "";
-            }
-            NetworkMails net = new NetworkMails(this, db, link, wait, channel, registry);
-            mailManager.setNetwork(net);
-            net.start();
-            network = net;
-            getLogger().info("SHNetwork détecté : les mails et les espions sont partagés entre les serveurs (base partagée).");
-        } catch (Exception | LinkageError e) {
-            mailManager.setNetwork(null);
-            if (db != null) {
-                db.close();
-            }
-            getLogger().log(Level.SEVERE, "SHNetwork présent mais inutilisable, mails locaux à ce serveur : " + e);
-        }
-    }
-
-    /** Mode réseau actif, ou null sur un serveur seul. */
-    public NetworkMails getNetwork() {
-        return network;
-    }
-
     public void loadSpies() {
-        if (network != null) {
-            return; // les espions viennent de la base partagée, relus à l'arrivée de chaque admin
-        }
         spiesFile = new File(getDataFolder(), "spies.yml");
         if (!spiesFile.exists()) {
             try {
@@ -326,23 +257,6 @@ public class SHMails extends JavaPlugin {
                 getLogger().warning("Invalid UUID found in spies.yml: " + uuidStr);
             }
         }
-    }
-
-    /** Espions de spies.yml, pour la reprise en base partagée (mode réseau). */
-    public List<UUID> readLocalSpies() {
-        List<UUID> spies = new java.util.ArrayList<>();
-        File file = new File(getDataFolder(), "spies.yml");
-        if (!file.isFile()) {
-            return spies;
-        }
-        for (String uuidStr : YamlConfiguration.loadConfiguration(file).getStringList("spying-admins")) {
-            try {
-                spies.add(UUID.fromString(uuidStr));
-            } catch (IllegalArgumentException e) {
-                getLogger().warning("Invalid UUID found in spies.yml: " + uuidStr);
-            }
-        }
-        return spies;
     }
 
     public void saveSpies() {
@@ -400,20 +314,12 @@ public class SHMails extends JavaPlugin {
 
     public void addSpy(UUID uuid) {
         mailSpies.add(uuid);
-        if (network != null) {
-            network.setSpy(uuid, true);
-        } else {
-            saveSpies();
-        }
+        saveSpies();
     }
 
     public void removeSpy(UUID uuid) {
         mailSpies.remove(uuid);
-        if (network != null) {
-            network.setSpy(uuid, false);
-        } else {
-            saveSpies();
-        }
+        saveSpies();
     }
 
     public boolean isSpying(UUID uuid) {

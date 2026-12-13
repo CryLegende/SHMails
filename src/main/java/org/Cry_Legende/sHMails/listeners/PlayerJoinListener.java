@@ -4,7 +4,6 @@ import org.Cry_Legende.sHMails.SHMails;
 import org.Cry_Legende.sHMails.manager.ConfigManager;
 import org.Cry_Legende.sHMails.manager.GUIManager;
 import org.Cry_Legende.sHMails.manager.MailManager;
-import org.Cry_Legende.sHMails.network.NetworkMails;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
@@ -32,11 +31,6 @@ public class PlayerJoinListener implements Listener {
     @EventHandler
     public void onPlayerJoin(PlayerJoinEvent event) {
         Player player = event.getPlayer();
-        NetworkMails network = plugin.getNetwork();
-        if (network != null) {
-            network.joined(player, count -> notifyMails(player, count));
-            return;
-        }
         UUID uuid = player.getUniqueId();
         mailManager.loadPlayerDataAsync(uuid, () -> {
             if (player.isOnline()) {
@@ -65,11 +59,6 @@ public class PlayerJoinListener implements Listener {
         UUID uuid = event.getPlayer().getUniqueId();
         mailManager.unloadPlayerData(uuid);
         guiManager.clearViewerContext(uuid);
-        // Sans réseau, l'espionnage reste allumé jusqu'à ce que l'admin le coupe (spies.yml) ; en réseau il est relu
-        // en base à chaque arrivée.
-        if (plugin.getNetwork() != null) {
-            plugin.getMailSpies().remove(uuid);
-        }
         plugin.chatReplies.remove(uuid);
     }
 }

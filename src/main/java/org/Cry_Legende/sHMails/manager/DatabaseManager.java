@@ -90,25 +90,6 @@ public class DatabaseManager {
         return mails;
     }
 
-    /** Tous les mails de la table, pour la reprise en base partagée (mode réseau). */
-    public List<Mail> loadAllMails() throws SQLException {
-        List<Mail> mails = new ArrayList<>();
-        String sql = "SELECT mail_id, recipient_uuid, sender_uuid, sender_name, message, timestamp FROM " + TABLE_NAME;
-        try (Connection conn = connect(); PreparedStatement pstmt = conn.prepareStatement(sql);
-             ResultSet rs = pstmt.executeQuery()) {
-            while (rs.next()) {
-                mails.add(new Mail(
-                    UUID.fromString(rs.getString("mail_id")),
-                    UUID.fromString(rs.getString("sender_uuid")),
-                    rs.getString("sender_name"),
-                    UUID.fromString(rs.getString("recipient_uuid")),
-                    rs.getString("message"),
-                    rs.getLong("timestamp")));
-            }
-        }
-        return mails;
-    }
-
     /** Retire le mail de la boîte de ce joueur seulement (un admin qui répond depuis la boîte d'un autre n'y touche pas). */
     public void deleteMail(UUID recipientUUID, UUID mailId) throws SQLException {
         try (Connection conn = connect();

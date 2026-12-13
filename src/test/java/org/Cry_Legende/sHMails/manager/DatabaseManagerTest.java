@@ -67,7 +67,6 @@ class DatabaseManagerTest {
         List<Mail> box = db.loadMailsForPlayer(A);
         assertEquals(List.of(recent, old), box); // du plus récent au plus ancien
         assertEquals("texte &k tel quel", box.getFirst().getMessage());
-        assertEquals(3, db.loadAllMails().size());
         db.deleteMail(A, old.getMailId());
         assertEquals(List.of(recent), db.loadMailsForPlayer(A));
         db.deleteAllMailsForPlayer(A);

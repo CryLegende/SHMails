@@ -27,23 +27,9 @@ Boîte aux lettres en jeu (/mail) : envoi, réponse, notification à la connexio
 
 Utilisé sur : **Opale**.
 
-## Mode réseau
-
-Avec **SHNetwork** installé (et `reseau.actif: true`, valeur par défaut), plusieurs serveurs de jeu partagent les mails :
-
-- les boîtes sont en MariaDB (tables `shmails_mails`, `shmails_boxes`, `shmails_spies`) au lieu de `shmails.db` ou des fichiers YAML. Chaque serveur ne garde en mémoire que les boîtes des joueurs qui s'y trouvent (et celles qu'un admin consulte) ;
-- à l'arrivée d'un joueur, une fois que l'autre serveur a confirmé sa sauvegarde, sa boîte est lue en base hors du fil principal, puis la notification de connexion est envoyée. La notification est donc renvoyée à chaque changement de serveur (`login_notification_delay_ticks: -1` la coupe) ;
-- `/mail <joueur> <message>` cherche le destinataire sur tout le réseau (connecté ailleurs, déjà venu sur ce serveur, ou registre des premières connexions de SHPlayerTrack (`reseau.table-premieres-connexions`)) au lieu du fichier de joueur de ce serveur ;
-- un mail est déposé en base sous le verrou de la boîte du destinataire, qui compte `max_mails_per_player` : deux serveurs qui écrivent en même temps ne dépassent jamais la limite. Le bus (`reseau.canal`) prévient ensuite les autres serveurs : celui du destinataire le notifie une seule fois et met sa boîte à jour, tous préviennent leurs espions ;
-- supprimer un mail ou une boîte (le joueur, ou `/shmails clear`) écrit en base, puis prévient les autres serveurs qui relisent la boîte qu'ils ont en mémoire ;
-- l'espionnage (`/shmails spy`) est écrit en base et suit l'admin d'un serveur à l'autre, jusqu'à ce qu'il le coupe ; `spies.yml` n'est pas utilisé ;
-- `/shmails import` (permission `shmails.admin.import`, console comprise) reprend en base les mails (SQLite ou YAML selon `storage_type`) et les espions de `spies.yml` du serveur où on la lance. À faire une seule fois, sur le serveur qui a les mails ; un mail déjà en base (même identifiant) n'est pas dupliqué, la commande peut être relancée.
-
-Sans SHNetwork, ou sans les clés `reseau` dans la configuration, le plugin garde le stockage local : SQLite ou YAML, `spies.yml`. Si la base est injoignable au démarrage, le plugin retombe sur le stockage local. Les tables se créent toutes seules au démarrage, ou à la main avec `sql/schema.sql`.
-
 ## Dépendances
 
-- Optionnelles : `ViaVersion` (version du client pour choisir dialogue ou chat ; sans lui tous les clients sont considérés compatibles), `SHNetwork` (mode réseau), `PlaceholderAPI` (placeholder `%shmails_espion%`)
+- Optionnelles : `ViaVersion` (version du client pour choisir dialogue ou chat ; sans lui tous les clients sont considérés compatibles), `PlaceholderAPI` (placeholder `%shmails_espion%`)
 
 Le placeholder `%shmails_espion%` vaut `oui` quand le joueur espionne les mails (`/shmails spy` allumé et `shmails.admin.spy`), `non` sinon.
 
@@ -55,8 +41,7 @@ Le placeholder `%shmails_espion%` vaut `oui` quand le joueur espionne les mails 
 | `/shmails view <joueur>` | `/shmailadmin`, `/shma` | Consulte la boîte d'un joueur (menu, joueur seulement). | `shmails.admin.view` |
 | `/shmails spy` | `/shmailadmin`, `/shma` | Active ou coupe l'espionnage des mails envoyés (joueur seulement) ; il reste actif d'une connexion à l'autre jusqu'à ce qu'il soit coupé, et seulement tant que le compte a `shmails.admin.spy`. | `shmails.admin.spy` |
 | `/shmails clear <joueur>` | `/shmailadmin`, `/shma` | Supprime tous les mails d'un joueur. | `shmails.admin.clear` |
-| `/shmails import` | `/shmailadmin`, `/shma` | Mode réseau : reprend en base les mails et espions de ce serveur. | `shmails.admin.import` |
-| `/shmails reload` | `/shmailadmin`, `/shma` | Recharge `config.yml` et `messages.yml` ; si l'un est invalide, rien ne change et le message donne le fichier et l'erreur. `storage_type` et `reseau` demandent un redémarrage. | `shmails.admin.reload` |
+| `/shmails reload` | `/shmailadmin`, `/shma` | Recharge `config.yml` et `messages.yml` ; si l'un est invalide, rien ne change et le message donne le fichier et l'erreur. `storage_type` demande un redémarrage. | `shmails.admin.reload` |
 
 `/shmails` est la racine d'administration. Sans aucun droit d'administration, il se comporte exactement comme `/mail`. Avec un droit, il donne une ligne d'usage limitée aux sous-commandes autorisées ; le staff écrit avec `/mail`.
 
@@ -72,7 +57,6 @@ Le placeholder `%shmails_espion%` vaut `oui` quand le joueur espionne les mails 
 | `shmails.admin.spy` | `/shmails spy` : espionner les mails envoyés (sans ce droit, plus aucune ligne d'espionnage, même allumé). | `op` |
 | `shmails.admin.reload` | `/shmails reload` : recharger la configuration. | `op` |
 | `shmails.admin.clear` | `/shmails clear` : supprimer les mails d'un joueur. | `op` |
-| `shmails.admin.import` | `/shmails import` : mode réseau, reprendre en base partagée les mails de ce serveur. | `op` |
 
 ## Configuration
 
@@ -82,7 +66,6 @@ Fichiers par défaut, avec des valeurs d'exemple. Cliquez sur un fichier pour l'
 plugins/SHMails/
 ├── <a href="src/main/resources/messages.yml">messages.yml</a>    messages du plugin
 └── <a href="src/main/resources/config.yml">config.yml</a>      dialogues.actif, dialogues.min-protocol (771 = 1.21.6), dialogues.expiration-secondes, dialogues.aveugler-pendant-dialogues, dialogues.reponse (textes),
-                    reseau (actif, attente-max-secondes, canal, table-premieres-connexions, base-de-donnees)
 </pre>
 
 Au premier démarrage, `messages.yml` est créé à partir de la section `messages` de l'ancien `config.yml` si elle existe, puis complété par les valeurs du jar. Cette section n'est plus lue ensuite.
