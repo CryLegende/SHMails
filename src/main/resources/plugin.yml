@@ -13,8 +13,8 @@ commands:
     usage: /mail [joueur] [message]
     aliases: [mails]
   shmails:
-    description: Administration de SHMails (view, spy, clear, import, reload). Sans droit d'administration, se comporte comme /mail.
-    usage: /shmails <view|spy|clear|import|reload> [args]
+    description: Administration de SHMails (view, spy, clear, reload). Sans droit d'administration, se comporte comme /mail.
+    usage: /shmails <view|spy|clear|reload> [args]
     aliases: [shmailadmin, shma]
 
 permissions:
@@ -33,7 +33,6 @@ permissions:
       shmails.admin.spy: true
       shmails.admin.reload: true
       shmails.admin.clear: true
-      shmails.admin.import: true
   shmails.admin.view:
     description: Permet de voir les mails d'un autre joueur (/shmails view).
     default: op

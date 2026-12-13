@@ -51,7 +51,7 @@ Le placeholder `%shmails_espion%` vaut `oui` quand le joueur espionne les mails 
 |---|---|---|
 | `shmails.use` | Permet d'utiliser les fonctionnalités de base des mails (ouvrir la boîte). | `true` |
 | `shmails.send` | Permet d'envoyer des mails. | `true` |
-| `shmails.admin` | Toutes les sous-commandes de `/shmails` (parent des six suivantes). | `op` |
+| `shmails.admin` | Toutes les sous-commandes de `/shmails` (parent des cinq suivantes). | `op` |
 | `shmails.admin.view` | `/shmails view` : voir les mails d'un autre joueur. | `op` |
 | `shmails.admin.view.interact` | Interagir (répondre/supprimer) avec les mails lors de la visualisation admin. | `op` |
 | `shmails.admin.spy` | `/shmails spy` : espionner les mails envoyés (sans ce droit, plus aucune ligne d'espionnage, même allumé). | `op` |
