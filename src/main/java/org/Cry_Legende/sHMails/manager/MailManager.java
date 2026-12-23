@@ -1,8 +1,10 @@
 package org.Cry_Legende.sHMails.manager;
 
 import org.Cry_Legende.sHMails.SHMails;
+import org.Cry_Legende.sHMails.api.MailSentEvent;
 import org.Cry_Legende.sHMails.model.Mail;
 import org.Cry_Legende.sHMails.utils.ChatUtils;
+import org.Cry_Legende.sHMails.utils.LiteBansMutes;
 import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.configuration.ConfigurationSection;
@@ -12,6 +14,7 @@ import org.bukkit.entity.Player;
 
 import java.io.File;
 import java.io.IOException;
+import java.net.InetSocketAddress;
 import java.sql.SQLException;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -43,6 +46,7 @@ public class MailManager {
     private final DatabaseManager databaseManager;
     private final StorageThread storage;
     private final MailboxCache cache = new MailboxCache();
+    private final LiteBansMutes mutes;
     // Motif de date_format, relu au reload
     private volatile String datePattern;
     // Format de date gardé d'un menu à l'autre (le créer coûtait un dixième du menu) ; pas partageable entre fils : sous verrou
@@ -55,6 +59,7 @@ public class MailManager {
         this.databaseManager = plugin.getDatabaseManager();
         this.storage = new StorageThread("SHMails-stockage", plugin.getLogger());
         this.datePattern = configManager.getDateFormat();
+        this.mutes = new LiteBansMutes(plugin.getLogger(), Bukkit.getPluginManager().isPluginEnabled("LiteBans"));
     }
 
     /** Relit date_format de config.yml (rechargement). */
@@ -82,12 +87,35 @@ public class MailManager {
     }
 
     /**
-     * La boîte du destinataire est chargée par le fil de stockage si elle n'est pas en mémoire, puis le mail est remis
-     * sur le fil principal.
+     * Un joueur rendu muet par LiteBans n'envoie rien (block_muted_senders) : ce passage sert à la commande, au dialogue et
+     * à la réponse par le chat. Sinon, la boîte du destinataire est chargée par le fil de stockage si elle n'est pas en
+     * mémoire, puis le mail est remis sur le fil principal.
      *
-     * @param onDelivered lancé sur le fil principal une fois le mail remis, jamais si la boîte est pleine (peut être null)
+     * @param onDelivered lancé sur le fil principal une fois le mail remis, jamais si la boîte est pleine ou l'auteur muet
+     *                    (peut être null)
      */
     public void sendMail(UUID senderUUID, String senderName, UUID recipientUUID, String messageContent, Runnable onDelivered) {
+        Player author = Bukkit.getPlayer(senderUUID);
+        if (author == null || !mutes.active() || !configManager.isMutedSendersBlocked()) {
+            loadThenDeliver(senderUUID, senderName, recipientUUID, messageContent, onDelivered);
+            return;
+        }
+        InetSocketAddress address = author.getAddress();
+        String ip = address == null || address.getAddress() == null ? null : address.getAddress().getHostAddress();
+        storage.submit(() -> {
+            boolean muted = mutes.isMuted(senderUUID, ip);
+            onMain(() -> {
+                if (muted) {
+                    author.sendMessage(configManager.getMessage("sender_muted"));
+                    configManager.playSound(author, "action_error");
+                } else {
+                    loadThenDeliver(senderUUID, senderName, recipientUUID, messageContent, onDelivered);
+                }
+            });
+        });
+    }
+
+    private void loadThenDeliver(UUID senderUUID, String senderName, UUID recipientUUID, String messageContent, Runnable onDelivered) {
         loadPlayerDataAsync(recipientUUID,
             () -> deliver(senderUUID, senderName, recipientUUID, messageContent, onDelivered),
             () -> {
@@ -104,7 +132,7 @@ public class MailManager {
         List<Mail> cachedMails = cache.box(recipientUUID);
         if (cachedMails == null) {
             // jamais vu : la boîte est mise en mémoire juste avant cet appel, sur le même fil
-            sendMail(senderUUID, senderName, recipientUUID, messageContent, onDelivered);
+            loadThenDeliver(senderUUID, senderName, recipientUUID, messageContent, onDelivered);
             return;
         }
         OfflinePlayer recipientOffline = Bukkit.getOfflinePlayer(recipientUUID);
@@ -149,6 +177,7 @@ public class MailManager {
         if (senderOnline != null && senderOnline.isOnline()) {
             senderOnline.sendMessage(configManager.getMessage("mail_sent", "%recipient%", recipientName != null ? recipientName : "Joueur Inconnu"));
             configManager.playSound(senderOnline, "mail_sent");
+            new MailSentEvent(senderOnline, recipientName != null ? recipientName : "", messageContent).callEvent();
         }
 
         tellSpies(plugin.getMailSpies(), Bukkit::getPlayer,

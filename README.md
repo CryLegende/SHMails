@@ -23,13 +23,15 @@ Boîte aux lettres en jeu (/mail) : envoi, réponse, notification à la connexio
 - **Repli sur le chat** : les clients plus anciens (ViaVersion donne leur version), `dialogues.actif: false` ou une API de dialogues absente gardent la réponse par le chat (« cancel » pour annuler).
 - **Suppression sans mail fantôme** : après un clic droit « supprimer » (ou « tout supprimer »), le menu est reconstruit depuis le cache déjà à jour, au tick suivant, sans relire la base : le mail supprimé ne réapparaît pas. L'item disparaît du menu au moment du clic.
 - **Stockage sur un fil à part** : lectures et écritures de `shmails.db` (ou des fichiers YAML) passent une par une, dans l'ordre, sur un fil dédié, jamais sur le fil principal. Une boîte lue après un envoi ou une suppression les voit toujours, et l'arrêt du serveur (ou un rechargement du plugin) attend que les mails déjà envoyés soient écrits.
+- **Joueur muet** : un joueur rendu muet par LiteBans ne peut envoyer aucun mail, ni par la commande ni en répondant dans le menu ; il lit toujours les siens (`block_muted_senders`).
+- **Lu par la modération** : chaque mail remis lance l'évènement `MailSentEvent` (auteur, destinataire, texte), pour les plugins qui lisent ce que les joueurs s'écrivent (SHGuard).
 - **Texte tel qu'il a été tapé** : le texte d'un mail s'affiche tel quel dans le menu et pour le staff qui espionne, sans interpréter les codes couleur `&`.
 
 Utilisé sur : **Opale**.
 
 ## Dépendances
 
-- Optionnelles : `ViaVersion` (version du client pour choisir dialogue ou chat ; sans lui tous les clients sont considérés compatibles), `PlaceholderAPI` (placeholder `%shmails_espion%`)
+- Optionnelles : `LiteBans` (mutes), `ViaVersion` (version du client pour choisir dialogue ou chat ; sans lui tous les clients sont considérés compatibles), `PlaceholderAPI` (placeholder `%shmails_espion%`)
 
 Le placeholder `%shmails_espion%` vaut `oui` quand le joueur espionne les mails (`/shmails spy` allumé et `shmails.admin.spy`), `non` sinon.
 

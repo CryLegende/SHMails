@@ -10,6 +10,8 @@ no_new_mails_on_login: "&7&l« &e&lSH &8&l» &7Vous n'avez pas de nouveau mail."
 player_not_found: "&7&l« &c&lSH &8&l» &7Le joueur &c%player%&7 n'a pas été trouvé ou n'a jamais joué sur le serveur."
 mailbox_full_self: "&7&l« &6&lSH &8&l» &7Votre boîte mail est pleine (&6%current%/%max%&7). Supprimez des mails pour en recevoir de nouveaux."
 recipient_mailbox_full: "&7&l« &6&lSH &8&l» &7La boîte mail de &6%recipient%&7 est pleine (&6%current%/%max%&7). Il ne peut pas recevoir votre mail."
+# Joueur rendu muet par LiteBans (block_muted_senders de config.yml)
+sender_muted: "&7&l« &c&lSH &8&l» &7Vous êtes &cmuet&7, vos mails ne partent pas."
 cannot_mail_self: "&7&l« &c&lSH &8&l» &7Vous ne pouvez pas vous envoyer de mail à vous-même."
 mail_deleted: "&7&l« &a&lSH &8&l» &7Mail supprimé."
 reply_enter_mode: "&7&l« &e&lSH &8&l» &7Vous répondez à &e%sender%&7. Tapez votre message dans le chat. Tapez '&c&ocancel&7' pour annuler."

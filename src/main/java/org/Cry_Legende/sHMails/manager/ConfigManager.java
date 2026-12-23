@@ -142,6 +142,11 @@ public class ConfigManager {
     }
 
 
+    /** Un joueur rendu muet par LiteBans ne peut envoyer aucun mail. */
+    public boolean isMutedSendersBlocked() {
+        return config.getBoolean("block_muted_senders", true);
+    }
+
     public int getMaxMailsPerPlayer() {
         return config.getInt("max_mails_per_player", 30);
     }

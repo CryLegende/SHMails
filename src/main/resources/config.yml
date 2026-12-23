@@ -38,6 +38,9 @@ plugin_prefix: ""
 max_mails_per_player: 30 # Nombre maximum de mails qu'un joueur peut avoir (0 pour infini)
 login_notification_delay_ticks: 60 # Délai en ticks (20 ticks = 1 seconde) avant d'afficher la notification des mails reçus
 max_message_line_length: 35 # Longueur maximale d'une ligne de message dans le lore de l'item
+# true : un joueur rendu muet par LiteBans ne peut envoyer aucun mail, ni par la commande ni en répondant dans le menu ;
+# il peut toujours lire les siens. Sans LiteBans sur ce serveur, sans effet.
+block_muted_senders: true
 date_format: "dd/MM/yyyy 'à' HH:mm"
 # Mots qui annulent une réponse en cours, tapés dans le chat ou dans le champ du dialogue (majuscules ignorées)
 reply_cancel_words:
