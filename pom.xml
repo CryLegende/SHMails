@@ -6,7 +6,7 @@
 
     <groupId>org.Cry_Legende</groupId>
     <artifactId>SHMails</artifactId>
-    <version>1.7.0</version>
+    <version>1.8.0</version>
     <packaging>jar</packaging>
 
     <name>SHMails</name>
@@ -85,6 +85,10 @@
             <id>placeholderapi</id>
             <url>https://repo.extendedclip.com/content/repositories/placeholderapi/</url>
         </repository>
+        <repository>
+            <id>bg-repo</id>
+            <url>https://repo.bg-software.com/repository/api/</url>
+        </repository>
     </repositories>
 
     <dependencies>
@@ -106,6 +110,20 @@
             <groupId>com.viaversion</groupId>
             <artifactId>viaversion-api</artifactId>
             <version>5.12.1</version>
+            <scope>provided</scope>
+        </dependency>
+        <!-- Facultatif : membres de l'île, lus par la seule classe Island -->
+        <dependency>
+            <groupId>com.bgsoftware</groupId>
+            <artifactId>SuperiorSkyblockAPI</artifactId>
+            <version>2026.3</version>
+            <scope>provided</scope>
+        </dependency>
+        <!-- Facultatif : skin des têtes, lu par la seule classe Heads (mvn install dans SHSkins-Velocity) -->
+        <dependency>
+            <groupId>org.Cry_Legende</groupId>
+            <artifactId>SHSkins</artifactId>
+            <version>3.3.1</version>
             <scope>provided</scope>
         </dependency>
         <!-- Essais : le serveur fournit le pilote SQLite, les tests l'apportent eux-mêmes -->

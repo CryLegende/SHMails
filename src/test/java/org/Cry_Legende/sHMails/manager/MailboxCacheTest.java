@@ -17,7 +17,7 @@ class MailboxCacheTest {
     private static final UUID OWNER = UUID.randomUUID();
 
     private static Mail mail(String text) {
-        return new Mail(UUID.randomUUID(), "Expediteur", OWNER, text);
+        return new Mail(UUID.randomUUID(), "Expediteur", OWNER, "", text, false);
     }
 
     @Test

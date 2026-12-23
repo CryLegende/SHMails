@@ -10,7 +10,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Boîtes aux lettres en mémoire (stockage local). La mémoire fait foi : chaque modification y passe
+ * Boîtes aux lettres en mémoire (stockage local), archives comprises. La mémoire fait foi : chaque modification y passe
  * puis part au fil de stockage.
  * <p>
  * Les listes ne sont modifiées que sur le fil principal. Les tables elles-mêmes sont concurrentes : un départ de joueur
@@ -38,6 +38,11 @@ final class MailboxCache {
 
     boolean contains(UUID uuid) {
         return boxes.containsKey(uuid);
+    }
+
+    /** Propriétaires des boîtes en mémoire. */
+    List<UUID> owners() {
+        return List.copyOf(boxes.keySet());
     }
 
     int version(UUID uuid) {

@@ -1,18 +1,25 @@
 # ======================================================================== #
 # SHMails
 #
-# Plugin : boîte aux lettres en jeu. Un joueur écrit à un autre, connecté ou non, qui retrouve ses mails dans un menu,
-# peut y répondre ou les supprimer ; une notification est envoyée à la connexion et à chaque nouveau mail.
+# Plugin : boîte aux lettres en jeu. Un joueur écrit à un autre, connecté ou non, ou à tous les membres de son île d'un
+# seul envoi. Le destinataire retrouve ses mails dans un menu, y répond, les range dans ses archives ou les signale au
+# staff ; il est prévenu à sa connexion et à chaque nouveau mail.
+#
+# Rien ne se supprime : un mail qui quitte la boîte (clic, « Tout archiver », /shmails clear, boîte pleine) va dans les
+# archives de son destinataire, y reste archive_days jours, puis s'efface seul. Un mail signalé n'est jamais effacé avant
+# que le staff l'ait lu.
 #
 # Commandes :
 #   /mail                         Ouvre votre boîte (alias : /mails).
+#   /mail <joueur>                Ouvre la fenêtre pour lui écrire.
 #   /mail <joueur> <message>      Envoie un mail.
 #   /shmails view <joueur>        Consulte la boîte d'un joueur (alias de /shmails : /shmailadmin, /shma).
-#   /shmails clear <joueur>       Supprime tous les mails d'un joueur.
+#   /shmails reports              Mails signalés que le staff n'a pas encore lus.
+#   /shmails clear <joueur>       Archive tous les mails d'un joueur.
 #   /shmails spy                  Active ou coupe l'espionnage des mails envoyés.
 #   /shmails reload               Recharge config.yml et messages.yml.
 # /shmails est la racine d'administration. Sans aucun droit d'administration, il se comporte comme /mail.
-# Les messages sont dans messages.yml ; ce fichier garde les réglages, les sons, le menu et les dialogues.
+# Les messages sont dans messages.yml ; ce fichier garde les réglages, les sons, les menus et les fenêtres.
 #
 # Placeholder (PlaceholderAPI) :
 #   %shmails_espion%              « oui » si le joueur espionne les mails (spy allumé et shmails.admin.spy), « non » sinon.
@@ -21,7 +28,13 @@
 #   shmails.use, shmails.send                        Ouvrir sa boîte, envoyer un mail (par défaut : tous).
 #   shmails.admin                                    Toutes les sous-commandes de /shmails (op par défaut).
 #   shmails.admin.view, .spy, .clear, .reload   Une par sous-commande (op par défaut).
-#   shmails.admin.view.interact                      Répondre ou supprimer dans une boîte consultée avec view (op).
+#   shmails.admin.reports                            /shmails reports et son rappel à la connexion. Donné avec
+#                                                    shmails.admin.view.
+#   shmails.admin.view.interact                      Répondre, archiver ou remettre dans une boîte consultée avec view (op).
+#   shmails.bypass.limit                             Pas de délai ni de nombre maximal d'envois (op).
+#
+# Plugins facultatifs : LiteBans (un joueur muet n'écrit pas), SHIgnore (deux joueurs qui s'ignorent ne s'écrivent pas),
+# SuperiorSkyblock2 (membres de l'île), SHSkins (skin des têtes), ViaVersion (version du client, pour les fenêtres).
 #
 # Un reload valide config.yml et messages.yml avant de les appliquer : si l'un est invalide, rien ne change et le
 # message donne le fichier et l'erreur. Il ne touche ni aux mails ni à spies.yml. Demande un redémarrage :
@@ -29,27 +42,54 @@
 #
 # ======================================================================== #
 
-# SHMails Configuration v1.3.0
-
 # Préfixe utilisé dans les messages du plugin
 plugin_prefix: ""
 
 # Paramètres généraux
-max_mails_per_player: 30 # Nombre maximum de mails qu'un joueur peut avoir (0 pour infini)
+# Nombre maximum de mails dans la boîte d'un joueur, archives non comptées (0 pour infini). Quand elle est pleine, le plus
+# ancien mail déjà répondu est archivé pour faire de la place ; s'il n'y en a pas, le nouveau mail est refusé et son
+# auteur est prévenu.
+max_mails_per_player: 30
+# Jours pendant lesquels un mail archivé peut être relu ou remis dans la boîte ; il s'efface ensuite tout seul (1 au moins)
+archive_days: 30
 login_notification_delay_ticks: 60 # Délai en ticks (20 ticks = 1 seconde) avant d'afficher la notification des mails reçus
 max_message_line_length: 35 # Longueur maximale d'une ligne de message dans le lore de l'item
+# Longueur maximale de l'objet d'un mail. L'objet et le texte font 256 caractères au plus à eux deux.
+max_subject_length: 40
 # true : un joueur rendu muet par LiteBans ne peut envoyer aucun mail, ni par la commande ni en répondant dans le menu ;
 # il peut toujours lire les siens. Sans LiteBans sur ce serveur, sans effet.
 block_muted_senders: true
+# Anti-abus. Un mail à toute son île compte pour un seul envoi.
+# Secondes entre deux envois d'un même joueur (0 : pas de délai)
+send_cooldown_seconds: 3
+# Envois au plus par joueur et par heure (0 : pas de limite)
+max_sends_per_hour: 30
 date_format: "dd/MM/yyyy 'à' HH:mm"
-# Mots qui annulent une réponse en cours, tapés dans le chat ou dans le champ du dialogue (majuscules ignorées)
+# Mots qui annulent un mail en cours, tapés dans le chat ou dans le champ de la fenêtre (majuscules ignorées)
 reply_cancel_words:
   - "cancel"
   - "annuler"
+# Mots qui confirment un signalement, tapés dans le chat par un joueur dont le client n'affiche pas les fenêtres
+confirm_words:
+  - "oui"
 
 # Stockage des données
 # Type de stockage: "yaml" ou "sqlite"
 storage_type: "sqlite"
+
+# Signalement d'un mail reçu (Shift + clic dans la boîte, ou bouton « Signaler » du mail ouvert). Le mail part dans
+# /shmails reports, où il attend d'être lu par le staff. Un même mail ne se signale qu'une fois.
+signalement:
+  # false : plus de bouton « Signaler »
+  actif: true
+  # Secondes entre deux signalements d'un même joueur
+  delai-secondes: 30
+  # Commandes lancées à chaque signalement, par la console ([console]) ou par le joueur qui signale ([joueur]).
+  # Variables : %signaleur% %auteur% %date% (envoi du mail) %message% (objet et texte du mail).
+  commandes:
+    - "[console] mod alerte &7&l« &e&lSH &8&l» &e%signaleur% &7signale un mail de &e%auteur% &7du %date% &8(/shmails reports)&7. &f%message%"
+  # Commande lancée par le membre du staff au clic gauche sur un mail signalé (%auteur%). Vide : rien.
+  commande-clic: "mod sanctionner %auteur%"
 
 # Configuration des sons : NOM_DU_SON;volume;hauteur (vide ou none = aucun son)
 sounds:
@@ -57,13 +97,19 @@ sounds:
   mail_sent: "ENTITY_EXPERIENCE_ORB_PICKUP;0.35;1.2"
   # Nouveau mail reçu, en jeu ou rappelé à la connexion (celui qui le reçoit)
   mail_received: "BLOCK_NOTE_BLOCK_PLING;0.6;1.5"
-  # Mail supprimé, ou boîte vidée
-  mail_deleted: "ENTITY_EXPERIENCE_ORB_PICKUP;0.35;1.2"
-  # Clic sur un mail pour y répondre : ouverture du dialogue de réponse
+  # Mail archivé, ou toute la boîte
+  mail_archived: "ENTITY_EXPERIENCE_ORB_PICKUP;0.35;1.2"
+  # Mail archivé remis dans la boîte
+  mail_restored: "ENTITY_EXPERIENCE_ORB_PICKUP;0.35;1.2"
+  # Mail signalé au staff
+  report_sent: "ENTITY_EXPERIENCE_ORB_PICKUP;0.35;1.2"
+  # Mail signalé marqué comme lu par le staff
+  report_closed: "ENTITY_EXPERIENCE_ORB_PICKUP;0.35;1.2"
+  # Clic sur un mail pour le lire et y répondre
   reply_mode_enter: "ITEM_BOOK_PAGE_TURN;0.8;1.0"
-  # Réponse annulée
+  # Mail en cours annulé
   reply_mode_cancel: "ITEM_BOOK_PAGE_TURN;0.8;1.0"
-  # Page suivante ou précédente de la boîte (l'ouverture de la boîte par la commande ne fait aucun bruit)
+  # Passage d'une page ou d'un menu à l'autre (l'ouverture de la boîte par la commande ne fait aucun bruit)
   gui_page: "ITEM_BOOK_PAGE_TURN;0.8;1.0"
   # Bouton Fermer de la boîte
   gui_close: "ITEM_BOOK_PAGE_TURN;0.8;1.0"
@@ -73,15 +119,17 @@ sounds:
   spy_off: "UI_BUTTON_CLICK;0.25;0.8"
   # Configuration rechargée (/shmails reload)
   reload: "ENTITY_EXPERIENCE_ORB_PICKUP;0.35;1.2"
-  # Action refusée : pas la permission, joueur introuvable, boîte pleine, commande mal écrite
+  # Action refusée : pas la permission, joueur introuvable, boîte pleine, envois trop rapprochés
   action_error: "ENTITY_VILLAGER_NO;0.6;1.0"
 
-# Réponse à un mail par dialogue natif (clients 1.21.6 et plus), à la place de « tapez votre message dans le chat ».
-# Les clients plus anciens (ou actif: false) gardent le mode réponse par chat, inchangé (« cancel » pour annuler).
-# Variables : %sender% (auteur du mail) %date% %message% (texte du mail, affiché tel quel) %max% (longueur maximale).
-# Codes & et &#RRGGBB acceptés. Les messages envoyés dans le chat (envoyé, annulé, expiré...) restent dans messages.yml.
+# Fenêtres natives (clients 1.21.6 et plus) pour lire un mail, y répondre, en écrire un ou le signaler. Les clients plus
+# anciens (ou actif: false) écrivent dans le chat (« cancel » pour annuler).
+# Variables : %sender% (auteur du mail) %date% %subject% (objet) %message% (texte du mail, affiché tel quel)
+# %max% (longueur maximale) %player% %members% %time%, selon le texte. Codes & et &#RRGGBB acceptés. Dans « corps », une
+# ligne vide sépare deux paragraphes ; la ligne de l'objet n'est affichée que si le mail en a un.
+# Les messages envoyés dans le chat (envoyé, annulé, expiré...) restent dans messages.yml.
 dialogues:
-  # false : tous les joueurs répondent dans le chat
+  # false : tous les joueurs écrivent dans le chat
   actif: true
   # Version de protocole minimale du client pour recevoir un dialogue (771 = 1.21.6).
   # Sans ViaVersion, tous les clients sont considérés compatibles.
@@ -95,39 +143,103 @@ dialogues:
   # Largeur du texte et du champ de réponse, puis des boutons, en pixels (1 à 1024)
   largeur: 250
   largeur-boutons: 120
+  # Montré à la place de %message% quand le mail n'a pas de texte
+  message-vide: "&7(mail sans texte)"
+  # Mail reçu, avec le champ pour y répondre
   reponse:
-    titre: "&#F9C572&lRépondre à &e&l%sender%"
+    titre: "&7&l« &e&lSkyHand &8&l»\n&fMail de &e%sender%"
     corps:
-      - "&7Mail reçu le &e%date%"
+      - "&7Reçu le %date%"
       - ""
+      - "&e%subject%"
       - "&f%message%"
-    champ: "&fVotre réponse &7(%max% caractères maximum)"
-    # Montré à la place de %message% quand le mail n'a pas de texte
-    message-vide: "(Message vide)"
+    champ: "&fVotre réponse &7(%max% caractères au plus)"
     envoyer: "&a&lEnvoyer"
-    annuler: "&c&lAnnuler"
-    erreurs:
-      vide: "&cLa réponse ne peut pas être vide."
-      invalide: "&cRéponse invalide : %max% caractères maximum, sans caractère spécial."
+    archiver: "&6&lArchiver"
+    signaler: "&c&lSignaler"
+    fermer: "&7Fermer"
+  # Mail archivé
+  archive:
+    titre: "&7&l« &e&lSkyHand &8&l»\n&fMail archivé de &e%sender%"
+    corps:
+      - "&7Reçu le %date%"
+      - ""
+      - "&e%subject%"
+      - "&f%message%"
+    remettre: "&a&lRemettre"
+    retour: "&7Retour"
+  # Mail à écrire
+  ecrire:
+    titres:
+      # À un joueur choisi dans le menu
+      joueur: "&7&l« &e&lSkyHand &8&l»\n&fÉcrire à &e%player%"
+      # À tous les membres de son île
+      ile: "&7&l« &e&lSkyHand &8&l»\n&fÉcrire à toute votre île &7(%members%)"
+      # À un joueur dont on tape le pseudo
+      pseudo: "&7&l« &e&lSkyHand &8&l»\n&fÉcrire à un joueur, même absent"
+    champ-joueur: "&fPseudo du joueur"
+    champ-objet: "&fObjet &7(facultatif)"
+    champ: "&fVotre mail &7(%max% caractères au plus)"
+    envoyer: "&a&lEnvoyer"
+    annuler: "&7Annuler"
+  # Confirmation d'un signalement
+  signaler:
+    titre: "&7&l« &c&lSkyHand &8&l»\n&fSignaler ce mail au staff ?"
+    corps:
+      - "&7De &c%sender%&7, reçu le %date%"
+      - ""
+      - "&e%subject%"
+      - "&f%message%"
+      - ""
+      - "&7Le staff lira ce mail et saura qui l'a écrit."
+    confirmer: "&c&lSignaler"
+    annuler: "&7Annuler"
+  # Saisie refusée : la fenêtre revient avec la raison, sans rien perdre de ce qui a été tapé
+  erreurs:
+    vide: "&cVotre mail est vide."
+    trop-long: "&cVotre mail est trop long, %max% caractères au plus avec l'objet."
+    caracteres: "&cVotre mail contient un caractère interdit."
+    trop-vite: "&cAttendez encore %time% avant d'envoyer un mail."
+    joueur: "&cAucun joueur nommé « %player% » n'est venu sur le serveur."
+    soi-meme: "&cVous ne pouvez pas vous écrire à vous-même."
 
-# Configuration du GUI de la boîte mail
+# Configuration des menus. Un bouton s'éteint avec « enabled: false ». Cases numérotées de 0 (en haut à gauche) à size - 1.
 gui:
+  # Boîte aux lettres
   title: "&8&lMenu &8| Mails (%page%/%max_pages%)"
   size: 54
+  # Cases des mails, dans la boîte, les archives et les mails signalés
   mail_slots: "11-15,20-24,29-33"
 
+  # Un mail montre la tête de son auteur, avec son skin
   mail_item:
+    # Icône d'un mail écrit par le serveur et non par un joueur
     material: "WRITABLE_BOOK"
     name: "&7Mail de &e%sender%"
     # Chaque ligne du texte du mail, à la place de la ligne %message% du lore (%line% = la ligne)
     message_line: "  &f%line%"
+    # Au-dessus du texte, si le mail a un objet
+    subject_line: "  &e%subject%"
+    # Sous le texte, seulement quand c'est le cas : mail envoyé à toute une île, réponse déjà envoyée, mail signalé
+    island_line: "&8Envoyé à toute l'île"
+    replied_line: "&2✔ &aRépondu &7le %date%"
+    reported_line: "&6✔ &6Signalé &7au staff"
+    # À la fin, tant que le mail peut être signalé
+    report_line: "&7&o(( &c&oShift + Clic &7&opour &c&oSignaler &7&o))"
     lore:
       - "&8Reçu le %date%"
       - ""
       - "%message%"
       - ""
       - "&7&o(( &e&oClic Gauche &7&opour &e&oRépondre &7&o))"
-      - "&7&o(( &c&oClic Droit &7&opour &c&oSupprimer &7&o))"
+      - "&7&o(( &6&oClic Droit &7&opour &6&oArchiver &7&o))"
+  # Au milieu de la boîte, quand elle est vide
+  empty_item:
+    slot: 22
+    material: "PAPER"
+    name: "&7Aucun mail"
+    lore:
+      - "&8Votre boîte est vide."
 
   previous_page_item:
     slot: 48
@@ -148,17 +260,46 @@ gui:
     lore:
       - ""
       - "&7&o(( &c&oCliquez &7&opour fermer le menu &8&o))"
-  delete_all_mails_item:
+  # Bouton Retour des archives et du menu « Écrire »
+  back_item:
+    slot: 49
+    material: "PAPER"
+    name: "&c⤾ Retour &7(Clic)"
+    lore:
+      - "&8Retour à vos mails"
+  write_item:
+    enabled: true
+    slot: 47
+    material: "WRITABLE_BOOK"
+    name: "&aÉcrire un mail"
+    lore:
+      - ""
+      - "&8&l« &7Choisissez un &ajoueur&7, ou"
+      - "&7écrivez à toute votre &aîle &8&l»"
+      - ""
+      - "&7&o(( &a&oCliquez pour écrire &7&o))"
+  archives_item:
+    enabled: true
+    slot: 51
+    material: "CHEST"
+    name: "&6Archives &7(%mails%)"
+    lore:
+      - ""
+      - "&8&l« &7Les mails archivés se relisent"
+      - "&7pendant &6%days% jours &8&l»"
+      - ""
+      - "&7&o(( &6&oCliquez pour ouvrir &7&o))"
+  archive_all_item:
     enabled: true
     slot: 45
-    material: "LAVA_BUCKET"
-    name: "&cSupprimer tous les mails"
+    material: "HOPPER"
+    name: "&6Tout archiver"
     lore:
-      - "&4ᴀᴄᴛɪᴏɴ ɪʀʀᴇᴠᴇʀѕɪʙʟᴇ."
       - ""
-      - "&7Supprimer l'ensemble de vos mails."
+      - "&8&l« &7Vide votre boîte. Vos mails restent"
+      - "&6%days% jours &7dans vos archives &8&l»"
       - ""
-      - "&7&o(( &c&oCliquez pour supprimer vos mails &8&o))"
+      - "&7&o(( &6&oCliquez pour tout archiver &7&o))"
 
   # Nouveau bouton d'information
   info_button_item:
@@ -183,3 +324,89 @@ gui:
     enabled: true
     material: "BLACK_STAINED_GLASS_PANE"
     name: " "
+
+  # Archives
+  archives:
+    title: "&8&lMails &8| Archives (%page%/%max_pages%)"
+    # %expiry% : une des deux lignes ci-dessous
+    lore:
+      - "&8Reçu le %date%"
+      - ""
+      - "%message%"
+      - ""
+      - "%expiry%"
+      - ""
+      - "&7&o(( &e&oClic Gauche &7&opour &e&oRelire &7&o))"
+      - "&7&o(( &a&oClic Droit &7&opour &a&oRemettre dans la boîte &7&o))"
+    # Temps avant l'effacement (%days% = « 12 jours »)
+    expiry_line: "&7Effacé dans &6%days%"
+    # Mail signalé : gardé tant que le staff ne l'a pas lu
+    reported_line: "&7Gardé jusqu'à sa lecture par le staff"
+    empty_item:
+      slot: 22
+      material: "CHEST"
+      name: "&7Aucun mail archivé"
+      lore:
+        - "&8Clic droit sur un mail pour l'archiver."
+
+  # Choix du joueur à qui écrire : les membres de l'île d'abord, puis les joueurs connectés
+  write:
+    title: "&8&lMails &8| Écrire (%page%/%max_pages%)"
+    slots: "10-16,19-25,28-34"
+    head_item:
+      name: "&a%player%"
+      # %state% : une des trois lignes ci-dessous
+      lore:
+        - "%state%"
+        - ""
+        - "&7&o(( &a&oCliquez pour lui écrire &7&o))"
+      member_online_line: "&aMembre de votre île"
+      member_offline_line: "&aMembre de votre île&8, hors ligne"
+      online_line: "&8En ligne"
+    island_item:
+      enabled: true
+      slot: 47
+      material: "GRASS_BLOCK"
+      name: "&aÉcrire à toute votre île"
+      lore:
+        - ""
+        - "&8&l« &7Un seul envoi pour &a%members%&7,"
+        - "&7en ligne ou non. Les réponses"
+        - "&7n'arrivent qu'à vous &8&l»"
+        - ""
+        - "&7&o(( &a&oCliquez pour écrire &7&o))"
+    name_item:
+      enabled: true
+      slot: 51
+      material: "NAME_TAG"
+      name: "&eTaper un pseudo"
+      lore:
+        - ""
+        - "&8&l« &7Pour écrire à un joueur"
+        - "&7qui n'est &epas en ligne &8&l»"
+        - ""
+        - "&7&o(( &e&oCliquez pour écrire &7&o))"
+    empty_item:
+      slot: 22
+      material: "PLAYER_HEAD"
+      name: "&7Aucun autre joueur en ligne"
+      lore:
+        - "&8Tapez un pseudo pour écrire à un absent."
+
+  # Mails signalés, pour le staff (/shmails reports). %recipient% : celui qui a reçu et signalé le mail.
+  reports:
+    title: "&8&lStaff &8| Mails signalés (%page%/%max_pages%)"
+    lore:
+      - "&8Reçu le %date% par %recipient%"
+      - "&8Signalé le %reported%"
+      - ""
+      - "%message%"
+      - ""
+      - "&7&o(( &c&oClic Gauche &7&opour &c&oSanctionner &7&o))"
+      - "&7&o(( &a&oClic Droit &7&opour &a&oMarquer comme lu &7&o))"
+    empty_item:
+      slot: 22
+      material: "LIME_DYE"
+      name: "&aAucun mail signalé"
+      lore:
+        - "&8Tout est lu."

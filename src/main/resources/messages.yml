@@ -1,38 +1,74 @@
-# Messages de SHMails. Codes couleur avec '&'.
-# Variables : %player%, %sender%, %recipient%, %count%, %current%, %max%, %message%, %lus%, %ajoutes%, %espions%,
-# %subcommands% (admin_usage : sous-commandes autorisées), %file% et %error% (admin_reload_failed), selon le message.
-# Le préfixe du plugin (plugin_prefix) est dans config.yml.
+# Messages de SHMails. Codes couleur avec '&'. [/commande] devient cliquable.
+# Variables : %player%, %sender%, %recipient%, %mails% (« 3 mails »), %reports% (« 3 mails signalés »), %members% (« 4 membres »), %days% (« 30 jours »),
+# %time% (« 5 secondes »), %names%, %date%, %current%, %max%, %message%, %subcommands% (admin_usage : sous-commandes
+# autorisées), %file% et %error% (admin_reload_failed), selon le message.
+# Le préfixe du plugin (plugin_prefix) est dans config.yml, avec les textes des menus et des fenêtres.
+
+# Texte au survol d'une [/commande] (%command%)
+command_hover: "&7Cliquez pour lancer &e%command%"
 
 mail_sent: "&7&l« &a&lSH &8&l» &7Mail envoyé à &a%recipient%&7 !"
-mail_received_notification: "&7&l« &e&lSH &8&l» &7Vous avez reçu un nouveau mail de &e%sender%&7 !"
-mail_received_while_offline: "&7&l« &e&lSH &8&l» &7Vous avez &e%count% &7mail(s) dans votre boîte ! Tapez &b/mail&7 pour les lire."
-no_new_mails_on_login: "&7&l« &e&lSH &8&l» &7Vous n'avez pas de nouveau mail."
+# Mail à toute une île : un seul message, puis les membres qui ne l'ont pas reçu s'il y en a
+island_mail_sent: "&7&l« &a&lSH &8&l» &7Mail envoyé à &a%members% &7de votre île !"
+island_mail_missed: "&7&l« &6&lSH &8&l» &7Mail non remis à &6%names%&7."
+no_island_members: "&7&l« &c&lSH &8&l» &7Il n'y a personne d'autre sur votre île."
+mail_received_notification: "&7&l« &e&lSH &8&l» &7Nouveau mail de &e%sender%&7, à lire dans &e[/mail]&7."
+# À la connexion : mails de la boîte auxquels le joueur n'a pas répondu (les archives ne comptent pas)
+mail_received_while_offline: "&7&l« &e&lSH &8&l» &7Vous avez &e%mails% &7en attente dans &e[/mail]&7."
 player_not_found: "&7&l« &c&lSH &8&l» &7Le joueur &c%player%&7 n'a pas été trouvé ou n'a jamais joué sur le serveur."
-mailbox_full_self: "&7&l« &6&lSH &8&l» &7Votre boîte mail est pleine (&6%current%/%max%&7). Supprimez des mails pour en recevoir de nouveaux."
+# Boîte pleine au moment d'y remettre un mail archivé
+mailbox_full_self: "&7&l« &6&lSH &8&l» &7Votre boîte est pleine, &6archivez un mail &7d'abord."
 recipient_mailbox_full: "&7&l« &6&lSH &8&l» &7La boîte mail de &6%recipient%&7 est pleine (&6%current%/%max%&7). Il ne peut pas recevoir votre mail."
 # Joueur rendu muet par LiteBans (block_muted_senders de config.yml)
 sender_muted: "&7&l« &c&lSH &8&l» &7Vous êtes &cmuet&7, vos mails ne partent pas."
+# Joueurs qui s'ignorent avec /ignore (SHIgnore)
+recipient_ignores_you: "&7&l« &c&lSH &8&l» &c%recipient% &7ne reçoit pas vos mails."
+you_ignore_recipient: "&7&l« &6&lSH &8&l» &7Vous ignorez &6%recipient% &7dans &e[/ignore]&7."
+# Anti-abus (send_cooldown_seconds et max_sends_per_hour de config.yml)
+send_too_fast: "&7&l« &6&lSH &8&l» &7Attendez &6%time% &7avant d'envoyer un mail."
+mail_too_long: "&7&l« &c&lSH &8&l» &7Votre mail est trop long, &c%max% caractères &7au plus."
 cannot_mail_self: "&7&l« &c&lSH &8&l» &7Vous ne pouvez pas vous envoyer de mail à vous-même."
-mail_deleted: "&7&l« &a&lSH &8&l» &7Mail supprimé."
-reply_enter_mode: "&7&l« &e&lSH &8&l» &7Vous répondez à &e%sender%&7. Tapez votre message dans le chat. Tapez '&c&ocancel&7' pour annuler."
-reply_message_sent: "&7&l« &a&lSH &8&l» &7Votre réponse à &a%recipient%&7 a été envoyée. Le mail original a été supprimé."
-reply_cancelled: "&7&l« &e&lSH &8&l» &7Mode réponse annulé."
-dialog_expired: "&7&l« &e&lSH &8&l» &7Cette réponse a &eexpiré&7. Cliquez à nouveau sur le mail pour répondre."
-reply_cannot_self: "&7&l« &c&lSH &8&l» &7Vous ne pouvez pas répondre à un mail que vous vous êtes envoyé."
-no_mails: "&7&l« &e&lSH &8&l» &7Vous n'avez aucun mail."
-mail_usage: "&7&l« &c&lSH &8&l» &7Usage: &c/mail <joueur> <message>"
+mail_archived: "&7&l« &a&lSH &8&l» &7Mail archivé, à relire pendant &a%days%&7."
+mails_archived: "&7&l« &a&lSH &8&l» &a%mails% &7dans vos archives pour &a%days%&7."
+mail_restored: "&7&l« &a&lSH &8&l» &7Mail remis dans votre boîte."
+reply_message_sent: "&7&l« &a&lSH &8&l» &7Réponse envoyée à &a%recipient%&7, mail gardé."
+reply_cancelled: "&7&l« &e&lSH &8&l» &7Annulé, rien n'a été envoyé."
+dialog_expired: "&7&l« &e&lSH &8&l» &7Fenêtre &eexpirée&7, rien n'a été envoyé. &e[/mail]"
+reply_cannot_self: "&7&l« &c&lSH &8&l» &7Vous ne pouvez pas répondre à ce mail."
+mail_usage: "&7&l« &e&lSH &8&l» &7Tapez &e/mail <joueur> <message>&7."
 mail_open_gui: "&7&l« &e&lSH &8&l» &7Ouverture de votre boîte mail..."
+
+# Signalement d'un mail au staff
+report_sent: "&7&l« &a&lSH &8&l» &7Mail de &a%sender% &7transmis au staff, merci !"
+report_already: "&7&l« &e&lSH &8&l» &7Vous avez déjà signalé ce mail."
+report_too_fast: "&7&l« &6&lSH &8&l» &7Attendez &6%time% &7avant un autre signalement."
+
+# Clients sans fenêtres (avant 1.21.6) : ce que le joueur doit taper dans le chat
+reply_enter_mode: "&7&l« &e&lSH &8&l» &7Vous répondez à &e%sender%&7. Tapez votre message dans le chat. Tapez '&c&ocancel&7' pour annuler."
+compose_enter_mode: "&7&l« &e&lSH &8&l» &7Vous écrivez à &e%recipient%&7. Tapez votre mail dans le chat. Tapez '&c&ocancel&7' pour annuler."
+island_enter_mode: "&7&l« &e&lSH &8&l» &7Vous écrivez à &etoute votre île&7. Tapez votre mail dans le chat. Tapez '&c&ocancel&7' pour annuler."
+report_enter_mode: "&7&l« &e&lSH &8&l» &7Tapez &eoui &7dans le chat pour signaler au staff le mail de &e%sender%&7. Tapez '&c&ocancel&7' pour annuler."
+archive_chat: "&7&l« &e&lSH &8&l» &7Reçu de &e%sender% &7le %date%"
+# Devant une erreur de saisie (dialogues.erreurs de config.yml)
+chat_error_prefix: "&7&l« &c&lSH &8&l» "
+
 admin_spy_on: "&7&l« &a&lSH &8&l» &7Vous espionnez maintenant les mails."
 admin_spy_off: "&7&l« &e&lSH &8&l» &7Vous n'espionnez plus les mails." # Changé en information &e, car c'est un état informatif.
 admin_spy_format: "&5[&dMail SPY&5] &d%sender% &e> &d%recipient% &f&l» &7%message%"
 admin_mails_view_title_prefix: "&9Mails de " # Titre de GUI, pas de préfixe chat standard.
-# Fin du titre de la boîte consultée avec /shmails view (%page% et %max_pages%)
+# Fin du titre de la boîte consultée avec /shmails view, et de ses archives (%page% et %max_pages%)
 admin_mails_view_title_pages: " (%page%/%max_pages%)"
+admin_archives_view_title_pages: ", archives (%page%/%max_pages%)"
 # Nom montré quand celui d'un joueur est introuvable (auteur d'un mail, boîte consultée)
 unknown_name: "Inconnu"
+# Montré dans un menu à la place du texte d'un mail qui n'en a pas
+empty_message: "&7(Message vide)"
 admin_config_reloaded: "&7&l« &a&lSH &8&l» &7Configuration de SHMails rechargée &aavec succès&7."
-admin_cleared_mails_all: "&7&l« &a&lSH &8&l» &7Tous les mails de &a%player%&7 ont été supprimés."
+admin_mails_archived: "&7&l« &a&lSH &8&l» &a%mails% &7de &a%player% &7dans ses archives."
 admin_view_opening: "&7&l« &e&lSH &8&l» &7Ouverture de la boîte mail de &e%player%&7..."
+# Au staff, à sa connexion, tant que des mails signalés n'ont pas été lus
+reports_reminder: "&7&l« &e&lSH &8&l» &e%reports% &7à lire dans &e[/shmails reports]&7."
+report_closed: "&7&l« &a&lSH &8&l» &7Signalement marqué comme lu."
 must_be_player: "&7&l« &c&lSH &8&l» &7Cette commande doit être exécutée par un joueur."
 no_permission: "&7&l« &c&lSH &8&l» &7Vous n'avez pas la permission d'exécuter cette action/commande."
 error_occurred: "&7&l« &c&lSH &8&l» &7Une erreur est survenue. Veuillez contacter un administrateur."
@@ -43,3 +79,24 @@ admin_reload_note: "&7&l« &e&lSH &8&l» &7Le stockage (&estorage_type&7) demand
 admin_reload_failed: "&7&l« &c&lSH &8&l» &7Rechargement &cannulé&7 : &c%file% &7est invalide (&c%error%&7). L'ancienne configuration reste active."
 error_mail_not_found: "&7&l« &c&lSH &8&l» &7Erreur: Ce mail n'existe plus ou n'a pas pu être trouvé."
 error_cannot_interact_adminview: "&7&l« &c&lSH &8&l» &7Vous ne pouvez pas interagir avec les mails en mode spectateur admin sans la permission &c'shmails.admin.view.interact'&7."
+
+# Nombres et mots qui les suivent (%number%), au singulier puis au pluriel
+words:
+  mail:
+    one: "%number% mail"
+    many: "%number% mails"
+  report:
+    one: "%number% mail signalé"
+    many: "%number% mails signalés"
+  member:
+    one: "%number% membre"
+    many: "%number% membres"
+  day:
+    one: "%number% jour"
+    many: "%number% jours"
+  second:
+    one: "%number% seconde"
+    many: "%number% secondes"
+  minute:
+    one: "%number% minute"
+    many: "%number% minutes"

@@ -19,7 +19,11 @@ public class ItemBuilder {
     private final ItemMeta itemMeta;
 
     public ItemBuilder(Material material) {
-        this.itemStack = new ItemStack(material);
+        this(new ItemStack(material));
+    }
+
+    public ItemBuilder(ItemStack item) {
+        this.itemStack = item;
         this.itemMeta = itemStack.getItemMeta();
     }
 

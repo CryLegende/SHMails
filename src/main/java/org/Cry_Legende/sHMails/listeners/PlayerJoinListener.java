@@ -27,38 +27,40 @@ public class PlayerJoinListener implements Listener {
         this.guiManager = plugin.getGuiManager();
     }
 
-    /** Arrivée : la boîte est lue par le fil de stockage, puis la notification de connexion est envoyée. */
+    /** Arrivée : la boîte est lue par le fil de stockage, puis le rappel de connexion est envoyé après son délai. */
     @EventHandler
     public void onPlayerJoin(PlayerJoinEvent event) {
         Player player = event.getPlayer();
-        UUID uuid = player.getUniqueId();
-        mailManager.loadPlayerDataAsync(uuid, () -> {
-            if (player.isOnline()) {
-                notifyMails(player, mailManager.getMailCount(uuid));
+        mailManager.load(player.getUniqueId(), () -> {
+            long delay = configManager.getLoginNotificationDelayTicks();
+            if (delay >= 0 && player.isOnline()) {
+                plugin.getServer().getScheduler().runTaskLater(plugin, () -> remind(player), delay);
             }
-        });
+        }, null);
     }
 
-    /** Notification de connexion : nombre de mails dans la boîte, après le délai de la configuration. */
-    private void notifyMails(Player player, int mailCount) {
-        long delay = configManager.getLoginNotificationDelayTicks();
-        if (delay < 0 || mailCount <= 0) {
-            return;
+    /** Mails auxquels le joueur n'a pas répondu (les archives ne comptent pas) et, pour le staff, mails signalés à lire. */
+    private void remind(Player player) {
+        if (!player.isOnline()) return;
+        int unanswered = mailManager.countUnanswered(player.getUniqueId());
+        int reports = player.hasPermission(GUIManager.REPORTS_PERMISSION) ? mailManager.getOpenReports() : 0;
+        if (unanswered > 0) {
+            configManager.send(player, "mail_received_while_offline", "%mails%", configManager.count("mail", unanswered));
         }
-        plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
-            if (player.isOnline()) {
-                player.sendMessage(configManager.getMessage("mail_received_while_offline", "%count%", String.valueOf(mailCount)));
-                configManager.playSound(player, "mail_received");
-            }
-        }, delay);
+        if (reports > 0) {
+            configManager.send(player, "reports_reminder", "%reports%", configManager.count("report", reports));
+        }
+        if (unanswered > 0 || reports > 0) {
+            configManager.playSound(player, "mail_received");
+        }
     }
 
     /** Départ (peut arriver sur un fil de monde) : seules des tables concurrentes sont touchées ici. */
     @EventHandler
     public void onPlayerQuit(PlayerQuitEvent event) {
         UUID uuid = event.getPlayer().getUniqueId();
-        mailManager.unloadPlayerData(uuid);
+        mailManager.unload(uuid);
         guiManager.clearViewerContext(uuid);
-        plugin.chatReplies.remove(uuid);
+        plugin.chatPrompts.remove(uuid);
     }
 }

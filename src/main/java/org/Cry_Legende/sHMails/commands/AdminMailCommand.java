@@ -22,13 +22,13 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 /**
- * /shmails (alias shmailadmin, shma) : racine d'administration de SHMails. view, spy, clear et reload ont
+ * /shmails (alias shmailadmin, shma) : racine d'administration de SHMails. view, reports, spy, clear et reload ont
  * chacune leur permission shmails.admin.&lt;sous-commande&gt;. Un expéditeur qui n'a aucun droit d'administration
  * obtient exactement le comportement de /mail, comme quand /shmails n'était qu'un alias de /mail.
  */
 public class AdminMailCommand implements CommandExecutor, TabCompleter {
 
-    private static final List<String> SUBCOMMANDS = List.of("view", "spy", "clear", "reload");
+    private static final List<String> SUBCOMMANDS = List.of("view", "reports", "spy", "clear", "reload");
     private static final String PERMISSION_PREFIX = "shmails.admin.";
 
     private final SHMails plugin;
@@ -71,47 +71,55 @@ public class AdminMailCommand implements CommandExecutor, TabCompleter {
         switch (subCommand) {
             case "view":
                 if (playerSender == null) {
-                    sender.sendMessage(configManager.getMessage("must_be_player"));
+                    configManager.send(sender, "must_be_player");
                     return true;
                 }
                 if (args.length < 2) {
-                    sender.sendMessage(configManager.getMessage("admin_usage_view"));
+                    configManager.send(sender, "admin_usage_view");
                     configManager.playSound(playerSender, "action_error");
                     return true;
                 }
 
-                OfflinePlayer targetPlayerView = MailCommand.joueur(args[1]);
+                OfflinePlayer targetPlayerView = MailCommand.player(args[1]);
                 if (!targetPlayerView.hasPlayedBefore() && !targetPlayerView.isOnline()) {
-                    sender.sendMessage(configManager.getMessage("player_not_found", "%player%", args[1]));
+                    configManager.send(sender, "player_not_found", "%player%", args[1]);
                     configManager.playSound(playerSender, "action_error");
                     return true;
                 }
-                sender.sendMessage(configManager.getMessage("admin_view_opening", "%player%", targetPlayerView.getName() != null ? targetPlayerView.getName() : "Inconnu"));
-                guiManager.openMailboxGUI(playerSender, targetPlayerView.getUniqueId(), 1);
+                configManager.send(sender, "admin_view_opening", "%player%", targetPlayerView.getName() != null ? targetPlayerView.getName() : "Inconnu");
+                guiManager.openBox(playerSender, targetPlayerView.getUniqueId(), 1);
+                break;
+
+            case "reports":
+                if (playerSender == null) {
+                    configManager.send(sender, "must_be_player");
+                    return true;
+                }
+                guiManager.openReports(playerSender, 1);
                 break;
 
             case "spy":
                 if (playerSender == null) {
-                    sender.sendMessage(configManager.getMessage("must_be_player"));
+                    configManager.send(sender, "must_be_player");
                     return true;
                 }
 
                 UUID spyUUID = playerSender.getUniqueId();
                 if (plugin.isSpying(spyUUID)) {
                     plugin.removeSpy(spyUUID);
-                    playerSender.sendMessage(configManager.getMessage("admin_spy_off"));
+                    configManager.send(playerSender, "admin_spy_off");
                     configManager.playSound(playerSender, "spy_off");
                 } else {
                     plugin.addSpy(spyUUID);
-                    playerSender.sendMessage(configManager.getMessage("admin_spy_on"));
+                    configManager.send(playerSender, "admin_spy_on");
                     configManager.playSound(playerSender, "spy_on");
                 }
                 break;
 
             case "reload":
                 if (plugin.reload(sender)) {
-                    sender.sendMessage(configManager.getMessage("admin_config_reloaded"));
-                    sender.sendMessage(configManager.getMessage("admin_reload_note"));
+                    configManager.send(sender, "admin_config_reloaded");
+                    configManager.send(sender, "admin_reload_note");
                     if (playerSender != null) configManager.playSound(playerSender, "reload");
                     plugin.getLogger().info("Configuration reloaded by " + sender.getName());
                 }
@@ -119,22 +127,23 @@ public class AdminMailCommand implements CommandExecutor, TabCompleter {
 
             case "clear":
                 if (args.length < 2) {
-                    sender.sendMessage(configManager.getMessage("admin_usage_clear"));
+                    configManager.send(sender, "admin_usage_clear");
                     if (playerSender != null) configManager.playSound(playerSender, "action_error");
                     return true;
                 }
-                OfflinePlayer playerToClear = MailCommand.joueur(args[1]);
+                OfflinePlayer playerToClear = MailCommand.player(args[1]);
                 if (!playerToClear.hasPlayedBefore() && !playerToClear.isOnline()) {
-                    sender.sendMessage(configManager.getMessage("player_not_found", "%player%", args[1]));
+                    configManager.send(sender, "player_not_found", "%player%", args[1]);
                     if (playerSender != null) configManager.playSound(playerSender, "action_error");
                     return true;
                 }
 
-                mailManager.deleteAllMailsForPlayer(playerToClear.getUniqueId());
-                String playerName = playerToClear.getName() != null ? playerToClear.getName() : "Inconnu";
-                sender.sendMessage(configManager.getMessage("admin_cleared_mails_all", "%player%", playerName));
-
-                if (playerSender != null) configManager.playSound(playerSender, "mail_deleted");
+                String playerName = playerToClear.getName() != null ? playerToClear.getName() : args[1];
+                mailManager.archiveAll(playerToClear.getUniqueId(), moved -> {
+                    configManager.send(sender, "admin_mails_archived", "%player%", playerName,
+                        "%mails%", configManager.count("mail", moved));
+                    if (playerSender != null) configManager.playSound(playerSender, "mail_archived");
+                }, () -> configManager.send(sender, "error_occurred"));
                 break;
 
             default:
@@ -148,10 +157,10 @@ public class AdminMailCommand implements CommandExecutor, TabCompleter {
     private void sendUsage(CommandSender sender) {
         List<String> allowed = SUBCOMMANDS.stream().filter(sub -> can(sender, sub)).collect(Collectors.toList());
         if (allowed.isEmpty()) {
-            sender.sendMessage(configManager.getMessage("no_permission"));
+            configManager.send(sender, "no_permission");
             return;
         }
-        sender.sendMessage(configManager.getMessage("admin_usage", "%subcommands%", String.join("|", allowed)));
+        configManager.send(sender, "admin_usage", "%subcommands%", String.join("|", allowed));
     }
 
     @Nullable

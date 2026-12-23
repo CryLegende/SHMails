@@ -3,9 +3,10 @@ version: '${project.version}'
 main: org.Cry_Legende.sHMails.SHMails
 api-version: '1.20'
 author: Cry_Legende
-description: "Boîte aux lettres en jeu (/mail) : envoi, réponse, notification à la connexion et outils staff."
-# ViaVersion : version du client pour la réponse par dialogue. LiteBans : un joueur muet n'envoie pas de mail.
-softdepend: [ViaVersion, PlaceholderAPI, LiteBans]
+description: "Boîte aux lettres en jeu (/mail) : envoi, réponse, archives, notification à la connexion et outils staff."
+# Tous facultatifs. ViaVersion : version du client, pour les fenêtres. LiteBans : un joueur muet n'envoie pas de mail.
+# SHIgnore : deux joueurs qui s'ignorent ne s'écrivent pas. SuperiorSkyblock2 : membres de l'île. SHSkins : skin des têtes.
+softdepend: [ViaVersion, PlaceholderAPI, LiteBans, SHIgnore, SuperiorSkyblock2, SHSkins]
 
 commands:
   mail:
@@ -13,8 +14,8 @@ commands:
     usage: /mail [joueur] [message]
     aliases: [mails]
   shmails:
-    description: Administration de SHMails (view, spy, clear, reload). Sans droit d'administration, se comporte comme /mail.
-    usage: /shmails <view|spy|clear|reload> [args]
+    description: Administration de SHMails (view, reports, spy, clear, reload). Sans droit d'administration, se comporte comme /mail.
+    usage: /shmails <view|reports|spy|clear|reload> [args]
     aliases: [shmailadmin, shma]
 
 permissions:
@@ -24,20 +25,29 @@ permissions:
   shmails.send:
     description: Permet d'envoyer des mails.
     default: true
+  shmails.bypass.limit:
+    description: Pas de délai entre deux mails ni de nombre maximal par heure.
+    default: op
   shmails.admin:
     description: Toutes les sous-commandes d'administration de /shmails.
     default: op
     children:
       shmails.admin.view: true
       shmails.admin.view.interact: true
+      shmails.admin.reports: true
       shmails.admin.spy: true
       shmails.admin.reload: true
       shmails.admin.clear: true
   shmails.admin.view:
-    description: Permet de voir les mails d'un autre joueur (/shmails view).
+    description: Permet de voir les mails d'un autre joueur (/shmails view). Donne aussi shmails.admin.reports.
+    default: op
+    children:
+      shmails.admin.reports: true
+  shmails.admin.reports:
+    description: Permet de lire les mails signalés (/shmails reports) et en reçoit le rappel à la connexion.
     default: op
   shmails.admin.view.interact:
-    description: Permet d'interagir (répondre/supprimer) avec les mails lors de la visualisation admin.
+    description: Permet d'interagir (répondre, archiver, remettre) avec les mails lors de la visualisation admin.
     default: op
   shmails.admin.spy:
     description: Permet d'espionner les mails envoyés (/shmails spy).
@@ -46,5 +56,5 @@ permissions:
     description: Permet de recharger la configuration du plugin (/shmails reload).
     default: op
   shmails.admin.clear:
-    description: Permet de supprimer les mails d'un joueur via commande admin (/shmails clear).
+    description: Permet d'archiver tous les mails d'un joueur via commande admin (/shmails clear).
     default: op

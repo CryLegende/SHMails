@@ -3,8 +3,8 @@ package org.Cry_Legende.sHMails.commands;
 import java.util.function.Function;
 import org.Cry_Legende.sHMails.SHMails;
 import org.Cry_Legende.sHMails.manager.ConfigManager;
-import org.Cry_Legende.sHMails.manager.GUIManager;
-import org.Cry_Legende.sHMails.manager.MailManager;
+import org.Cry_Legende.sHMails.model.Draft;
+import org.Cry_Legende.sHMails.model.Recipient;
 import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.command.Command;
@@ -16,78 +16,60 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
-import java.util.stream.Collectors;
 
+/** /mail : sa boîte ; /mail &lt;joueur&gt; : la fenêtre pour lui écrire ; /mail &lt;joueur&gt; &lt;message&gt; : le mail part tout de suite. */
 public class MailCommand implements CommandExecutor, TabCompleter {
 
     private final SHMails plugin;
     private final ConfigManager configManager;
-    private final MailManager mailManager;
-    private final GUIManager guiManager;
 
     public MailCommand(SHMails plugin) {
         this.plugin = plugin;
         this.configManager = plugin.getConfigManager();
-        this.mailManager = plugin.getMailManager();
-        this.guiManager = plugin.getGuiManager();
     }
 
     @Override
     public boolean onCommand(@NotNull CommandSender sender, @NotNull Command command, @NotNull String label, @NotNull String[] args) {
-        if (!(sender instanceof Player)) {
-            sender.sendMessage(configManager.getMessage("must_be_player"));
+        if (!(sender instanceof Player player)) {
+            configManager.send(sender, "must_be_player");
             return true;
         }
-        Player player = (Player) sender;
-
-        if (args.length == 0) { // /mail -> Ouvre le GUI
-            if (!player.hasPermission("shmails.use")) {
-                player.sendMessage(configManager.getMessage("no_permission"));
-                configManager.playSound(player, "action_error");
-                return true;
-            }
-            player.sendMessage(configManager.getMessage("mail_open_gui")); // Message d'ouverture
-            guiManager.openMailboxGUI(player, player.getUniqueId(), 1);
+        if (!player.hasPermission(args.length == 0 ? "shmails.use" : "shmails.send")) {
+            return refuse(player, "no_permission");
+        }
+        if (args.length == 0) {
+            configManager.send(player, "mail_open_gui");
+            plugin.getGuiManager().openBox(player, player.getUniqueId(), 1);
             return true;
         }
 
-        // /mail <joueur> <message>
-        if (args.length >= 2) {
-            if (!player.hasPermission("shmails.send")) {
-                player.sendMessage(configManager.getMessage("no_permission"));
-                configManager.playSound(player, "action_error");
-                return true;
+        OfflinePlayer target = player(args[0]);
+        if (!target.isOnline() && !target.hasPlayedBefore()) {
+            return refuse(player, "player_not_found", "%player%", args[0]);
+        }
+        if (target.getUniqueId().equals(player.getUniqueId())) {
+            return refuse(player, "cannot_mail_self");
+        }
+        Recipient recipient = new Recipient(target.getUniqueId(), target.getName() != null ? target.getName() : args[0]);
+        if (args.length == 1) {
+            if (!plugin.getMailManager().isRefused(player, recipient)) {
+                plugin.getMailDialogs().compose(player, recipient);
             }
-
-            OfflinePlayer recipient = joueur(args[0]);
-            if (!recipient.hasPlayedBefore() && !recipient.isOnline()) {
-                player.sendMessage(configManager.getMessage("player_not_found", "%player%", args[0]));
-                configManager.playSound(player, "action_error");
-                return true;
-            }
-
-            if (recipient.getUniqueId().equals(player.getUniqueId())) {
-                player.sendMessage(configManager.getMessage("cannot_mail_self"));
-                configManager.playSound(player, "action_error");
-                return true;
-            }
-
-            // Vérification si la boîte du destinataire est pleine (la logique est maintenant dans MailManager.sendMail)
-            // On ne vérifie plus le coût ici
-
-            StringBuilder messageBuilder = new StringBuilder();
-            for (int i = 1; i < args.length; i++) {
-                messageBuilder.append(args[i]).append(i == args.length - 1 ? "" : " ");
-            }
-            String messageContent = messageBuilder.toString();
-
-            mailManager.sendMail(player.getUniqueId(), player.getName(), recipient.getUniqueId(), messageContent);
-            // Les messages de succès/erreur et sons sont gérés dans MailManager.sendMail pour être asynchrones
             return true;
         }
+        String text = String.join(" ", Arrays.copyOfRange(args, 1, args.length));
+        if (text.length() > Draft.MAX_LENGTH) {
+            return refuse(player, "mail_too_long", "%max%", String.valueOf(Draft.MAX_LENGTH));
+        }
+        // Succès, refus et sons sont donnés par MailManager une fois le mail remis
+        plugin.getMailManager().send(player, List.of(recipient), new Draft("", text, Draft.Kind.MAIL), null);
+        return true;
+    }
 
-        player.sendMessage(configManager.getMessage("mail_usage"));
+    private boolean refuse(Player player, String message, String... replacements) {
+        configManager.send(player, message, replacements);
         configManager.playSound(player, "action_error");
         return true;
     }
@@ -97,7 +79,7 @@ public class MailCommand implements CommandExecutor, TabCompleter {
      * joueur déjà venu (majuscules ignorées dans les deux cas), sinon le nom tel qu'il est tapé.
      */
     @SuppressWarnings("deprecation")
-    static OfflinePlayer joueur(String nom) {
+    public static OfflinePlayer player(String nom) {
         return premier(nom, Bukkit::getPlayerExact, Bukkit::getOfflinePlayerIfCached, Bukkit::getOfflinePlayer);
     }
 
@@ -112,26 +94,19 @@ public class MailCommand implements CommandExecutor, TabCompleter {
     @Nullable
     @Override
     public List<String> onTabComplete(@NotNull CommandSender sender, @NotNull Command command, @NotNull String alias, @NotNull String[] args) {
-        if (!sender.hasPermission("shmails.send") && args.length > 0) { // S'ils n'ont pas la perm d'envoyer, pas de suggestion de joueur
-            return List.of(); // null = liste des joueurs par défaut de Bukkit
-        }
-
+        // Une liste vide, jamais null : null donnerait la liste des joueurs par défaut de Bukkit
         List<String> completions = new ArrayList<>();
-        if (args.length == 1) {
-            // Suggérer les noms des joueurs en ligne
-            String partialName = args[0].toLowerCase();
-            for (Player onlinePlayer : Bukkit.getOnlinePlayers()) {
-                if (onlinePlayer.getName().toLowerCase().startsWith(partialName)) {
-                    if (sender instanceof Player && onlinePlayer.getUniqueId().equals(((Player) sender).getUniqueId())) {
-                        continue; // Ne pas se suggérer soi-même
-                    }
-                    completions.add(onlinePlayer.getName());
-                }
-            }
-            completions.sort(String.CASE_INSENSITIVE_ORDER);
+        if (args.length != 1 || !sender.hasPermission("shmails.send")) {
             return completions;
         }
-        // Aucune complétion pour le message lui-même (args.length >= 2)
-        return List.of();
+        String partialName = args[0].toLowerCase();
+        for (Player onlinePlayer : Bukkit.getOnlinePlayers()) {
+            if (!onlinePlayer.equals(sender) && onlinePlayer.getName().toLowerCase().startsWith(partialName)
+                && (!(sender instanceof Player viewer) || viewer.canSee(onlinePlayer))) {
+                completions.add(onlinePlayer.getName());
+            }
+        }
+        completions.sort(String.CASE_INSENSITIVE_ORDER);
+        return completions;
     }
 }

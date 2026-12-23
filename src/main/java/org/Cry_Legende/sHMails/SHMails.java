@@ -2,8 +2,8 @@ package org.Cry_Legende.sHMails;
 
 import org.Cry_Legende.sHMails.commands.AdminMailCommand;
 import org.Cry_Legende.sHMails.commands.MailCommand;
-import org.Cry_Legende.sHMails.dialog.ReplyDialogListener;
-import org.Cry_Legende.sHMails.dialog.ReplyDialogs;
+import org.Cry_Legende.sHMails.dialog.Forms;
+import org.Cry_Legende.sHMails.dialog.MailDialogs;
 import org.Cry_Legende.sHMails.listeners.InventoryClickListener;
 import org.Cry_Legende.sHMails.listeners.PlayerChatListener;
 import org.Cry_Legende.sHMails.listeners.PlayerJoinListener;
@@ -11,7 +11,6 @@ import org.Cry_Legende.sHMails.manager.ConfigManager;
 import org.Cry_Legende.sHMails.manager.DatabaseManager;
 import org.Cry_Legende.sHMails.manager.GUIManager;
 import org.Cry_Legende.sHMails.manager.MailManager;
-import org.Cry_Legende.sHMails.model.PendingChatReply;
 import org.bukkit.Bukkit;
 import org.bukkit.command.CommandSender;
 import org.bukkit.configuration.InvalidConfigurationException;
@@ -33,6 +32,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
 import java.util.logging.Level;
 import java.util.stream.Collectors;
 
@@ -45,8 +45,9 @@ public class SHMails extends JavaPlugin {
     private MailManager mailManager;
     private GUIManager guiManager;
     private DatabaseManager databaseManager;
-    // null si l'API des dialogues est absente du serveur (réponse par chat uniquement)
-    private ReplyDialogs replyDialogs;
+    // null si l'API des dialogues est absente du serveur (tout passe par le chat)
+    private Forms forms;
+    private MailDialogs mailDialogs;
     // Cécité du joueur tant qu'un dialogue du plugin est affiché
     private DialogBlindness blindness;
     /** Admins qui espionnent les mails ; concurrent : un départ peut l'écrire depuis un fil de monde. */
@@ -54,8 +55,11 @@ public class SHMails extends JavaPlugin {
     /** Fil principal du serveur ; sur DivineMC, Bukkit.isPrimaryThread() répond aussi vrai sur les fils de monde. */
     private Thread mainThread;
 
-    /** Réponses par le chat en attente, par joueur. */
-    public final Map<UUID, PendingChatReply> chatReplies = new ConcurrentHashMap<>();
+    /**
+     * Joueurs dont la prochaine ligne de chat est attendue (client sans fenêtres), avec ce qu'on en fera. Retirée d'un seul
+     * coup : une ligne n'est traitée qu'une fois.
+     */
+    public final Map<UUID, Consumer<String>> chatPrompts = new ConcurrentHashMap<>();
 
     private File spiesFile;
     private FileConfiguration spiesConfig;
@@ -84,7 +88,11 @@ public class SHMails extends JavaPlugin {
         if (configManager.getStorageType().equalsIgnoreCase("sqlite")) {
             this.databaseManager = new DatabaseManager(getDataFolder());
             try {
-                this.databaseManager.initializeDatabase();
+                DatabaseManager.Opened opened = this.databaseManager.initializeDatabase();
+                if (!opened.addedColumns().isEmpty()) {
+                    getLogger().info("shmails.db mise à jour, " + opened.mails() + " mail(s) gardé(s). Colonnes ajoutées : "
+                        + String.join(", ", opened.addedColumns()) + ".");
+                }
             } catch (SQLException e) {
                 getLogger().log(Level.SEVERE, "Failed to initialize SQLite database, YAML storage used instead.", e);
                 this.databaseManager = null;
@@ -96,8 +104,10 @@ public class SHMails extends JavaPlugin {
         this.mailManager = new MailManager(this);
         this.guiManager = new GUIManager(this);
 
-        registerCommands();
         registerListeners();
+        registerCommands();
+        // Archives trop anciennes : une minute après le démarrage, puis toutes les heures
+        Bukkit.getScheduler().runTaskTimerAsynchronously(this, mailManager::purgeArchives, 20L * 60, 20L * 3600);
         if (Bukkit.getPluginManager().isPluginEnabled("PlaceholderAPI")) {
             retirerPapi = LienPapi.enregistrer(this);
         }
@@ -109,8 +119,8 @@ public class SHMails extends JavaPlugin {
         if (retirerPapi != null) {
             retirerPapi.run();
         }
-        if (replyDialogs != null) {
-            replyDialogs.shutdown();
+        if (forms != null) {
+            forms.shutdown();
         }
         if (blindness != null) {
             blindness.shutdown();
@@ -119,7 +129,7 @@ public class SHMails extends JavaPlugin {
         if (mailManager != null) {
             mailManager.stop(); // écritures déjà demandées terminées avant de rendre la main
         }
-        chatReplies.clear();
+        chatPrompts.clear();
     }
 
     /**
@@ -133,9 +143,13 @@ public class SHMails extends JavaPlugin {
         }
     }
 
-    /** Vrai sur le fil principal du serveur seulement (pas sur un fil de monde). */
-    public boolean isMainThread() {
-        return Thread.currentThread() == mainThread;
+    /** Lance la tâche sur le fil principal : tout de suite si on y est déjà (pas sur un fil de monde), sinon au tick suivant. */
+    public void onMain(Runnable task) {
+        if (Thread.currentThread() == mainThread) {
+            task.run();
+        } else if (isEnabled()) {
+            Bukkit.getScheduler().runTask(this, task);
+        }
     }
 
     private void registerCommands() {
@@ -176,8 +190,8 @@ public class SHMails extends JavaPlugin {
             String text = String.valueOf(e.getMessage()).strip();
             int end = text.indexOf('\n');
             String error = end < 0 ? text : text.substring(0, end).strip();
-            sender.sendMessage(configManager.getMessage("admin_reload_failed", "%file%", current,
-                "%error%", error.length() > 160 ? error.substring(0, 160) + "..." : error));
+            configManager.send(sender, "admin_reload_failed", "%file%", current,
+                "%error%", error.length() > 160 ? error.substring(0, 160) + "..." : error);
             return false;
         }
         configManager.reload();
@@ -223,18 +237,19 @@ public class SHMails extends JavaPlugin {
     }
 
     /**
-     * Réponse par dialogue natif (1.21.6+). Si l'API des dialogues n'existe pas sur ce serveur, le plugin garde le mode
-     * réponse par chat : un dialogue n'est jamais indispensable.
+     * Fenêtres natives (clients 1.21.6 et plus). Si l'API des dialogues n'existe pas sur ce serveur, tout passe par le chat :
+     * une fenêtre n'est jamais indispensable.
      */
     private void registerDialogs() {
         try {
-            ReplyDialogs dialogs = new ReplyDialogs(this);
-            Bukkit.getPluginManager().registerEvents(new ReplyDialogListener(this, dialogs), this);
-            replyDialogs = dialogs;
+            Forms created = new Forms(this);
+            Bukkit.getPluginManager().registerEvents(created, this);
+            forms = created;
         } catch (RuntimeException | LinkageError e) {
-            replyDialogs = null;
-            getLogger().log(Level.WARNING, "API des dialogues indisponible : réponse par chat uniquement.", e);
+            forms = null;
+            getLogger().log(Level.WARNING, "API des dialogues indisponible : saisie par le chat uniquement.", e);
         }
+        mailDialogs = new MailDialogs(this, forms);
     }
 
     public void loadSpies() {
@@ -294,11 +309,8 @@ public class SHMails extends JavaPlugin {
         return databaseManager;
     }
 
-    /**
-     * Réponse par dialogue, ou null si l'API des dialogues est indisponible.
-     */
-    public ReplyDialogs getReplyDialogs() {
-        return replyDialogs;
+    public MailDialogs getMailDialogs() {
+        return mailDialogs;
     }
 
     /**
