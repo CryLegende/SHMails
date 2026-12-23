@@ -43,6 +43,8 @@ Le placeholder `%shmails_espion%` vaut `oui` quand le joueur espionne les mails 
 | `/shmails clear <joueur>` | `/shmailadmin`, `/shma` | Supprime tous les mails d'un joueur. | `shmails.admin.clear` |
 | `/shmails reload` | `/shmailadmin`, `/shma` | Recharge `config.yml` et `messages.yml` ; si l'un est invalide, rien ne change et le message donne le fichier et l'erreur. `storage_type` demande un redémarrage. | `shmails.admin.reload` |
 
+Les pseudos tapés sont reconnus sans tenir compte des majuscules (joueur connecté, ou déjà venu).
+
 `/shmails` est la racine d'administration. Sans aucun droit d'administration, il se comporte exactement comme `/mail`. Avec un droit, il donne une ligne d'usage limitée aux sous-commandes autorisées ; le staff écrit avec `/mail`.
 
 ## Permissions

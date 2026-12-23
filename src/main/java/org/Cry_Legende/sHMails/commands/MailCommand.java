@@ -1,5 +1,6 @@
 package org.Cry_Legende.sHMails.commands;
 
+import java.util.function.Function;
 import org.Cry_Legende.sHMails.SHMails;
 import org.Cry_Legende.sHMails.manager.ConfigManager;
 import org.Cry_Legende.sHMails.manager.GUIManager;
@@ -59,7 +60,7 @@ public class MailCommand implements CommandExecutor, TabCompleter {
                 return true;
             }
 
-            OfflinePlayer recipient = Bukkit.getOfflinePlayer(args[0]); // getOfflinePlayer est OK ici
+            OfflinePlayer recipient = joueur(args[0]);
             if (!recipient.hasPlayedBefore() && !recipient.isOnline()) {
                 player.sendMessage(configManager.getMessage("player_not_found", "%player%", args[0]));
                 configManager.playSound(player, "action_error");
@@ -89,6 +90,23 @@ public class MailCommand implements CommandExecutor, TabCompleter {
         player.sendMessage(configManager.getMessage("mail_usage"));
         configManager.playSound(player, "action_error");
         return true;
+    }
+
+    /**
+     * Joueur désigné par un pseudo tapé. Les UUID hors ligne dépendent des majuscules : joueur connecté à ce nom, sinon
+     * joueur déjà venu (majuscules ignorées dans les deux cas), sinon le nom tel qu'il est tapé.
+     */
+    @SuppressWarnings("deprecation")
+    static OfflinePlayer joueur(String nom) {
+        return premier(nom, Bukkit::getPlayerExact, Bukkit::getOfflinePlayerIfCached, Bukkit::getOfflinePlayer);
+    }
+
+    /** Première source qui connaît le nom ; la dernière répond toujours. */
+    static <T> T premier(String nom, Function<String, ? extends T> connecte, Function<String, ? extends T> dejaVenu,
+                         Function<String, ? extends T> tape) {
+        T joueur = connecte.apply(nom);
+        if (joueur == null) joueur = dejaVenu.apply(nom);
+        return joueur != null ? joueur : tape.apply(nom);
     }
 
     @Nullable

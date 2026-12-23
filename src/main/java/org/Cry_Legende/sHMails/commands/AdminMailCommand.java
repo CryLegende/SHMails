@@ -80,7 +80,7 @@ public class AdminMailCommand implements CommandExecutor, TabCompleter {
                     return true;
                 }
 
-                OfflinePlayer targetPlayerView = Bukkit.getOfflinePlayer(args[1]);
+                OfflinePlayer targetPlayerView = MailCommand.joueur(args[1]);
                 if (!targetPlayerView.hasPlayedBefore() && !targetPlayerView.isOnline()) {
                     sender.sendMessage(configManager.getMessage("player_not_found", "%player%", args[1]));
                     configManager.playSound(playerSender, "action_error");
@@ -123,7 +123,7 @@ public class AdminMailCommand implements CommandExecutor, TabCompleter {
                     if (playerSender != null) configManager.playSound(playerSender, "action_error");
                     return true;
                 }
-                OfflinePlayer playerToClear = Bukkit.getOfflinePlayer(args[1]);
+                OfflinePlayer playerToClear = MailCommand.joueur(args[1]);
                 if (!playerToClear.hasPlayedBefore() && !playerToClear.isOnline()) {
                     sender.sendMessage(configManager.getMessage("player_not_found", "%player%", args[1]));
                     if (playerSender != null) configManager.playSound(playerSender, "action_error");
