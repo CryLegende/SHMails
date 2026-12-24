@@ -48,6 +48,8 @@ reply_enter_mode: "&7&l« &e&lSH &8&l» &7Vous répondez à &e%sender%&7. Tapez 
 compose_enter_mode: "&7&l« &e&lSH &8&l» &7Vous écrivez à &e%recipient%&7. Tapez votre mail dans le chat. Tapez '&c&ocancel&7' pour annuler."
 island_enter_mode: "&7&l« &e&lSH &8&l» &7Vous écrivez à &etoute votre île&7. Tapez votre mail dans le chat. Tapez '&c&ocancel&7' pour annuler."
 report_enter_mode: "&7&l« &e&lSH &8&l» &7Tapez &eoui &7dans le chat pour signaler au staff le mail de &e%sender%&7. Tapez '&c&ocancel&7' pour annuler."
+# Rien tapé pendant dialogues.expiration-secondes (config.yml) : ce que le joueur écrit ensuite va dans le chat de tous
+chat_expired: "&7&l« &e&lSH &8&l» &7Temps &eécoulé&7, rien n'a été envoyé. &e[/mail]"
 archive_chat: "&7&l« &e&lSH &8&l» &7Reçu de &e%sender% &7le %date%"
 # Devant une erreur de saisie (dialogues.erreurs de config.yml)
 chat_error_prefix: "&7&l« &c&lSH &8&l» "

@@ -273,10 +273,17 @@ public final class MailDialogs {
 
     // ------------------------------------------------------------------ repli par le chat
 
-    /** Attend la prochaine ligne de chat du joueur (elle ne sera pas diffusée), après lui avoir dit quoi taper. */
+    /**
+     * Attend la prochaine ligne de chat du joueur (elle ne sera pas diffusée), après lui avoir dit quoi taper. Le délai passé, il
+     * le lit : sans cela, le mail qu'il finit d'écrire partirait dans le chat de tous.
+     */
     private void ask(Player player, Consumer<String> onText, String message, String... replacements) {
-        plugin.chatPrompts.put(player.getUniqueId(), new ChatPrompt(text -> onText.accept(clean(text)),
-            System.currentTimeMillis() + config.getPromptMillis()));
+        long time = config.getPromptMillis();
+        ChatPrompt prompt = new ChatPrompt(text -> onText.accept(clean(text)), System.currentTimeMillis() + time);
+        plugin.chatPrompts.put(player.getUniqueId(), prompt);
+        plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
+            if (plugin.chatPrompts.remove(player.getUniqueId(), prompt)) config.send(player, "chat_expired");
+        }, time / 50);
         player.closeInventory();
         config.send(player, message, replacements);
         config.playSound(player, "reply_mode_enter");

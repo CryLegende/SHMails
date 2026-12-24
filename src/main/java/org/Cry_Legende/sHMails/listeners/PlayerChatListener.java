@@ -30,15 +30,19 @@ public class PlayerChatListener implements Listener {
         Player player = event.getPlayer();
         // Retirée d'un seul coup : la ligne est traitée une fois
         ChatPrompt prompt = plugin.chatPrompts.remove(player.getUniqueId());
-        if (prompt == null || prompt.isExpired(System.currentTimeMillis())) return;
+        if (prompt == null) return;
 
         event.setCancelled(true); // Empêche le message d'apparaître dans le chat public
         String text = event.getMessage();
+        // Le joueur n'a pas encore lu que le délai est passé (serveur en retard) : sa ligne ne se publie pas
+        boolean expired = prompt.isExpired(System.currentTimeMillis());
         // Fil du chat : la suite (mémoire des mails, sons) se fait sur le fil principal
         plugin.onMain(() -> {
             if (!SHMails.isHere(player)) return;
             ConfigManager config = plugin.getConfigManager();
-            if (config.isReplyCancelWord(text.strip())) {
+            if (expired) {
+                config.send(player, "chat_expired");
+            } else if (config.isReplyCancelWord(text.strip())) {
                 config.send(player, "reply_cancelled");
                 config.playSound(player, "reply_mode_cancel");
             } else {
