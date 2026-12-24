@@ -7,6 +7,8 @@ import org.bukkit.configuration.file.YamlConfiguration;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -142,6 +144,9 @@ final class YamlStore implements MailStore {
             if (mail.getReportedAt() > 0) section.set("reportedAt", mail.getReportedAt());
             if (mail.getReportClosedAt() > 0) section.set("reportClosedAt", mail.getReportClosedAt());
         }
-        data.save(file(owner));
+        // Écrit à côté puis déplacé : un arrêt brutal ne laisse jamais une boîte à moitié écrite
+        File part = new File(folder, owner + ".yml.tmp");
+        data.save(part);
+        Files.move(part.toPath(), file(owner).toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
     }
 }

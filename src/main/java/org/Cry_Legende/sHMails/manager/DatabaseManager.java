@@ -43,6 +43,8 @@ public class DatabaseManager implements MailStore {
 
     private final File file;
     private final String url;
+    /** Table prête. Faux tant que la base n'a pas pu s'ouvrir : chaque demande réessaie, elle échoue sans rien perdre d'ici là. */
+    private volatile boolean ready;
 
     public DatabaseManager(File dataFolder) {
         this.file = new File(dataFolder, "shmails.db");
@@ -50,6 +52,7 @@ public class DatabaseManager implements MailStore {
     }
 
     private Connection connect() throws SQLException {
+        if (!ready) initializeDatabase();
         return DriverManager.getConnection(url);
     }
 
@@ -62,7 +65,7 @@ public class DatabaseManager implements MailStore {
         if (parent != null && !parent.exists()) {
             parent.mkdirs();
         }
-        try (Connection conn = connect(); Statement stmt = conn.createStatement()) {
+        try (Connection conn = DriverManager.getConnection(url); Statement stmt = conn.createStatement()) {
             conn.setAutoCommit(false);
             stmt.execute("CREATE TABLE IF NOT EXISTS " + TABLE_NAME + " ("
                 + "mail_id TEXT PRIMARY KEY NOT NULL, "
@@ -93,6 +96,7 @@ public class DatabaseManager implements MailStore {
                 mails = rs.next() ? rs.getInt(1) : 0;
             }
             conn.commit();
+            ready = true;
             return new Opened(mails, added);
         }
     }

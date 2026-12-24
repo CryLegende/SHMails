@@ -57,6 +57,22 @@ class DatabaseManagerTest {
         }
     }
 
+    /** La base ne s'ouvre pas au démarrage : chaque demande échoue sans rien écrire ailleurs, et la première qui l'ouvre reprend tout. */
+    @Test
+    void aBaseThatCannotOpenIsTriedAgain() throws Exception {
+        File file = new File(dir.toFile(), "shmails.db");
+        assertTrue(file.mkdir());
+        DatabaseManager store = new DatabaseManager(dir.toFile());
+        assertThrows(SQLException.class, store::initializeDatabase);
+        assertThrows(SQLException.class, () -> store.load(A));
+        assertThrows(SQLException.class, () -> store.insert(mail(B, "Bob", A, "perdu ?", 1)));
+
+        assertTrue(file.delete());
+        store.insert(mail(B, "Bob", A, "bonjour", 2));
+        assertEquals(1, store.load(A).size());
+        assertEquals("bonjour", store.load(A).getFirst().getMessage());
+    }
+
     /** Tous les mails d'une base de la 1.7.0 sont gardés, au caractère près, dans la boîte et sans état. */
     @Test
     void everyMailOfAnOlderDatabaseSurvives() throws SQLException {

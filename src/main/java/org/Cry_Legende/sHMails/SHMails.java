@@ -87,7 +87,10 @@ public class SHMails extends JavaPlugin {
         blindness = new DialogBlindness(this, getConfig().getBoolean("dialogues.aveugler-pendant-dialogues", true));
         loadSpies(); // Charger les spies avant tout
 
-        if (configManager.getStorageType().equalsIgnoreCase("sqlite")) {
+        if (configManager.isYamlStorage()) {
+            new File(getDataFolder(), "data").mkdirs();
+            getLogger().info("Mails gardés dans des fichiers YAML (storage_type).");
+        } else {
             this.databaseManager = new DatabaseManager(getDataFolder());
             try {
                 DatabaseManager.Opened opened = this.databaseManager.initializeDatabase();
@@ -96,11 +99,10 @@ public class SHMails extends JavaPlugin {
                         + String.join(", ", opened.addedColumns()) + ".");
                 }
             } catch (SQLException e) {
-                getLogger().log(Level.SEVERE, "Failed to initialize SQLite database, YAML storage used instead.", e);
-                this.databaseManager = null;
+                // Jamais de repli sur les fichiers : les boîtes s'ouvriraient vides, et les mails du jour n'en reviendraient pas
+                getLogger().log(Level.SEVERE, "shmails.db ne s'ouvre pas : aucun mail ne se lit ni ne s'envoie d'ici là. "
+                    + "Chaque demande réessaie, rien n'est perdu.", e);
             }
-        } else {
-            getLogger().info("Using YAML storage for mails.");
         }
 
         this.mailManager = new MailManager(this);

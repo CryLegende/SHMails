@@ -210,8 +210,18 @@ public class ConfigManager {
         return config.getString("date_format", "dd/MM/yyyy 'à' HH:mm");
     }
 
-    public String getStorageType() {
-        return config.getString("storage_type", "sqlite").toLowerCase();
+    /** Mails dans des fichiers (storage_type: yaml) et non dans shmails.db. */
+    public boolean isYamlStorage() {
+        String type = config.getString("storage_type", "sqlite").trim();
+        if (!type.equalsIgnoreCase("yaml") && !type.equalsIgnoreCase("sqlite")) {
+            plugin.getLogger().warning("config.yml, storage_type : « " + type + " » inconnu (sqlite ou yaml), sqlite utilisé.");
+        }
+        return type.equalsIgnoreCase("yaml");
+    }
+
+    /** Temps laissé pour répondre à une fenêtre, ou écrire dans le chat ce qu'elle aurait demandé. */
+    public long getPromptMillis() {
+        return Math.max(10L, config.getLong("dialogues.expiration-secondes", 300L)) * 1000L;
     }
 
     public boolean isReportEnabled() {
