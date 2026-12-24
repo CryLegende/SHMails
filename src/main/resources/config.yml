@@ -134,7 +134,8 @@ dialogues:
   # Version de protocole minimale du client pour recevoir un dialogue (771 = 1.21.6).
   # Sans ViaVersion, tous les clients sont considérés compatibles.
   min-protocol: 771
-  # Durée de validité d'un dialogue ouvert, en secondes : passé ce délai, envoyer ne fait plus rien
+  # Durée de validité d'un dialogue ouvert, en secondes : passé ce délai, envoyer ne fait plus rien. Sur un client trop
+  # ancien, c'est le temps laissé pour écrire dans le chat ; ensuite sa ligne redevient un message ordinaire
   expiration-secondes: 300
   # Effet Cécité tant qu'un dialogue de ce plugin est affiché : le texte se lit sur fond noir. Il est retiré dès que le joueur
   # clique un bouton du dialogue (ou Échap quand il a un bouton en bas), sinon dès qu'il tourne la caméra, se déplace ou ouvre un inventaire.

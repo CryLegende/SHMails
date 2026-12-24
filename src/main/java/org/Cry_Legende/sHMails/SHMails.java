@@ -11,6 +11,7 @@ import org.Cry_Legende.sHMails.manager.ConfigManager;
 import org.Cry_Legende.sHMails.manager.DatabaseManager;
 import org.Cry_Legende.sHMails.manager.GUIManager;
 import org.Cry_Legende.sHMails.manager.MailManager;
+import org.Cry_Legende.sHMails.model.ChatPrompt;
 import org.Cry_Legende.socle.DialogBlindness;
 import org.Cry_Legende.socle.FichierConfig;
 import org.bukkit.Bukkit;
@@ -61,11 +62,7 @@ public class SHMails extends JavaPlugin {
      * Joueurs dont la prochaine ligne de chat est attendue (client sans fenêtres), avec ce qu'on en fera. Retirée d'un seul
      * coup : une ligne n'est traitée qu'une fois.
      */
-    public final Map<UUID, Consumer<String>> chatPrompts = new ConcurrentHashMap<>();
-
-    private File spiesFile;
-    private FileConfiguration spiesConfig;
-
+    public final Map<UUID, ChatPrompt> chatPrompts = new ConcurrentHashMap<>();
 
     private Runnable retirerPapi;
 

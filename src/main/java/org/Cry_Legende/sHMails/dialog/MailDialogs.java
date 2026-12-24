@@ -9,6 +9,7 @@ import org.Cry_Legende.sHMails.SHMails;
 import org.Cry_Legende.sHMails.commands.MailCommand;
 import org.Cry_Legende.sHMails.manager.ConfigManager;
 import org.Cry_Legende.sHMails.manager.MailManager;
+import org.Cry_Legende.sHMails.model.ChatPrompt;
 import org.Cry_Legende.sHMails.model.Draft;
 import org.Cry_Legende.sHMails.model.Mail;
 import org.Cry_Legende.sHMails.model.Recipient;
@@ -274,7 +275,8 @@ public final class MailDialogs {
 
     /** Attend la prochaine ligne de chat du joueur (elle ne sera pas diffusée), après lui avoir dit quoi taper. */
     private void ask(Player player, Consumer<String> onText, String message, String... replacements) {
-        plugin.chatPrompts.put(player.getUniqueId(), text -> onText.accept(clean(text)));
+        plugin.chatPrompts.put(player.getUniqueId(), new ChatPrompt(text -> onText.accept(clean(text)),
+            System.currentTimeMillis() + config.getPromptMillis()));
         player.closeInventory();
         config.send(player, message, replacements);
         config.playSound(player, "reply_mode_enter");

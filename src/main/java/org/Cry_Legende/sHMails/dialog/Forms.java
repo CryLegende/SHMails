@@ -111,8 +111,8 @@ public final class Forms implements Listener {
             }
             byte[] bytes = new byte[16];
             RANDOM.nextBytes(bytes);
-            long ttl = Math.max(10L, plugin.getConfig().getLong("dialogues.expiration-secondes", 300L));
-            state = new Pending(HexFormat.of().formatHex(bytes), System.currentTimeMillis() + ttl * 1000L, form);
+            state = new Pending(HexFormat.of().formatHex(bytes),
+                System.currentTimeMillis() + plugin.getConfigManager().getPromptMillis(), form);
             Dialog dialog = build(state);
             pending.put(id, state);
             // Une réponse par le chat restée en attente ne doit pas prendre la suite

@@ -2,13 +2,12 @@ package org.Cry_Legende.sHMails.listeners;
 
 import org.Cry_Legende.sHMails.SHMails;
 import org.Cry_Legende.sHMails.manager.ConfigManager;
+import org.Cry_Legende.sHMails.model.ChatPrompt;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.AsyncPlayerChatEvent;
-
-import java.util.function.Consumer;
 
 /**
  * Texte attendu dans le chat par un joueur dont le client n'affiche pas les fenêtres (ou quand elles sont coupées).
@@ -30,20 +29,20 @@ public class PlayerChatListener implements Listener {
         if (plugin.chatPrompts.isEmpty()) return;
         Player player = event.getPlayer();
         // Retirée d'un seul coup : la ligne est traitée une fois
-        Consumer<String> prompt = plugin.chatPrompts.remove(player.getUniqueId());
-        if (prompt == null) return;
+        ChatPrompt prompt = plugin.chatPrompts.remove(player.getUniqueId());
+        if (prompt == null || prompt.isExpired(System.currentTimeMillis())) return;
 
         event.setCancelled(true); // Empêche le message d'apparaître dans le chat public
         String text = event.getMessage();
         // Fil du chat : la suite (mémoire des mails, sons) se fait sur le fil principal
         plugin.onMain(() -> {
-            if (!player.isOnline()) return;
+            if (!SHMails.isHere(player)) return;
             ConfigManager config = plugin.getConfigManager();
             if (config.isReplyCancelWord(text.strip())) {
                 config.send(player, "reply_cancelled");
                 config.playSound(player, "reply_mode_cancel");
             } else {
-                prompt.accept(text);
+                prompt.action().accept(text);
             }
         });
     }
