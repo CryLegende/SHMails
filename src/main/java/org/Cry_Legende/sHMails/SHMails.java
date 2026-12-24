@@ -11,6 +11,8 @@ import org.Cry_Legende.sHMails.manager.ConfigManager;
 import org.Cry_Legende.sHMails.manager.DatabaseManager;
 import org.Cry_Legende.sHMails.manager.GUIManager;
 import org.Cry_Legende.sHMails.manager.MailManager;
+import org.Cry_Legende.socle.DialogBlindness;
+import org.Cry_Legende.socle.FichierConfig;
 import org.bukkit.Bukkit;
 import org.bukkit.command.CommandSender;
 import org.bukkit.configuration.InvalidConfigurationException;
