@@ -6,17 +6,26 @@ author: Cry_Legende
 description: "Boîte aux lettres en jeu (/mail) : envoi, réponse, archives, notification à la connexion et outils staff."
 # Tous facultatifs. ViaVersion : version du client, pour les fenêtres. LiteBans : un joueur muet n'envoie pas de mail.
 # SHIgnore : deux joueurs qui s'ignorent ne s'écrivent pas. SuperiorSkyblock2 : membres de l'île. SHSkins : skin des têtes.
-softdepend: [ViaVersion, PlaceholderAPI, LiteBans, SHIgnore, SuperiorSkyblock2, SHSkins]
+softdepend:
+  - ViaVersion
+  - PlaceholderAPI
+  - LiteBans
+  - SHIgnore
+  - SuperiorSkyblock2
+  - SHSkins
 
 commands:
   mail:
     description: Ouvre votre boîte aux lettres ou envoie un mail à un joueur.
     usage: /mail [joueur] [message]
-    aliases: [mails]
+    aliases:
+      - mails
   shmails:
     description: Administration de SHMails (view, reports, spy, clear, reload). Sans droit d'administration, se comporte comme /mail.
     usage: /shmails <view|reports|spy|clear|reload> [args]
-    aliases: [shmailadmin, shma]
+    aliases:
+      - shmailadmin
+      - shma
 
 permissions:
   shmails.use:

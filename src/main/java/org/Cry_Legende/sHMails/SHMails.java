@@ -13,38 +13,26 @@ import org.Cry_Legende.sHMails.manager.GUIManager;
 import org.Cry_Legende.sHMails.manager.MailManager;
 import org.Cry_Legende.sHMails.model.ChatPrompt;
 import org.Cry_Legende.socle.DialogBlindness;
-import org.Cry_Legende.socle.FichierConfig;
+import org.Cry_Legende.socle.Socle;
 import org.bukkit.Bukkit;
 import org.bukkit.command.CommandSender;
-import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
-import org.bukkit.permissions.Permission;
-import org.bukkit.plugin.PluginManager;
+import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.File;
 import java.io.IOException;
-import java.io.InputStream;
-import java.io.InputStreamReader;
-import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
-import java.text.SimpleDateFormat;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.function.Consumer;
 import java.util.logging.Level;
-import java.util.stream.Collectors;
 
 public class SHMails extends JavaPlugin {
 
-    private static SHMails instance;
     private ConfigManager configManager;
-    /** config.yml lu par FichierConfig (rendu par getConfig()). */
-    private volatile YamlConfiguration settings;
     private MailManager mailManager;
     private GUIManager guiManager;
     private DatabaseManager databaseManager;
@@ -68,21 +56,12 @@ public class SHMails extends JavaPlugin {
 
     @Override
     public void onEnable() {
-        instance = this;
+        Socle.demarrer(this);
         mainThread = Thread.currentThread();
-        declarePermissions();
-
-        if (!getDataFolder().exists()) {
-            getDataFolder().mkdirs();
-        }
-        File dataFolderForYaml = new File(getDataFolder(), "data");
-        if (!dataFolderForYaml.exists()) {
-            dataFolderForYaml.mkdirs();
-        }
 
         this.configManager = new ConfigManager(this);
         blindness = new DialogBlindness(this, getConfig().getBoolean("dialogues.aveugler-pendant-dialogues", true));
-        loadSpies(); // Charger les spies avant tout
+        loadSpies();
 
         if (configManager.isYamlStorage()) {
             new File(getDataFolder(), "data").mkdirs();
@@ -112,7 +91,6 @@ public class SHMails extends JavaPlugin {
         if (Bukkit.getPluginManager().isPluginEnabled("PlaceholderAPI")) {
             retirerPapi = LienPapi.enregistrer(this);
         }
-
     }
 
     @Override
@@ -126,22 +104,15 @@ public class SHMails extends JavaPlugin {
         if (blindness != null) {
             blindness.shutdown();
         }
-        saveSpies();
         if (mailManager != null) {
             mailManager.stop(); // écritures déjà demandées terminées avant de rendre la main
         }
         chatPrompts.clear();
     }
 
-    /**
-     * Permissions de plugin.yml : un chargement à chaud ne les enregistre pas, et shmails.use / shmails.send seraient
-     * alors refusées aux joueurs. Sans effet au démarrage normal du serveur.
-     */
-    private void declarePermissions() {
-        PluginManager manager = getServer().getPluginManager();
-        for (Permission permission : getPluginMeta().getPermissions()) {
-            if (manager.getPermission(permission.getName()) == null) manager.addPermission(permission);
-        }
+    /** Ce joueur est toujours là, sur cette même connexion : à demander après une attente. */
+    public static boolean isHere(Player player) {
+        return Bukkit.getPlayer(player.getUniqueId()) == player;
     }
 
     /** Lance la tâche sur le fil principal : tout de suite si on y est déjà (pas sur un fil de monde), sinon au tick suivant. */
@@ -173,61 +144,22 @@ public class SHMails extends JavaPlugin {
      * @return vrai si tout a été rechargé
      */
     public boolean reload(CommandSender sender) {
-        saveDefaultConfig();
-        YamlConfiguration newMessages = new YamlConfiguration();
-        YamlConfiguration newConfig = new YamlConfiguration();
-        String current = ConfigManager.MESSAGES_FILE;
         try {
-            newMessages.load(new File(getDataFolder(), ConfigManager.MESSAGES_FILE));
-            current = "config.yml";
-            newConfig.load(new File(getDataFolder(), "config.yml"));
-            try {
-                new SimpleDateFormat(newConfig.getString("date_format", "dd/MM/yyyy 'à' HH:mm"));
-            } catch (IllegalArgumentException e) {
-                throw new InvalidConfigurationException("date_format : " + e.getMessage());
-            }
-        } catch (IOException | InvalidConfigurationException e) {
-            getLogger().severe("Reload cancelled, " + current + " is invalid: " + e.getMessage());
-            String text = String.valueOf(e.getMessage()).strip();
-            int end = text.indexOf('\n');
-            String error = end < 0 ? text : text.substring(0, end).strip();
-            configManager.send(sender, "admin_reload_failed", "%file%", current,
-                "%error%", error.length() > 160 ? error.substring(0, 160) + "..." : error);
+            configManager.reload();
+        } catch (ConfigManager.Refused e) {
+            getLogger().severe("Rechargement annulé, " + e.file() + " : " + e.detail());
+            configManager.send(sender, "admin_reload_failed", "%file%", e.file(), "%error%", e.detail());
             return false;
         }
-        configManager.reload();
         blindness.setEnabled(getConfig().getBoolean("dialogues.aveugler-pendant-dialogues", true));
         mailManager.reloadDateFormat();
         return true;
     }
 
+    /** config.yml, avec les valeurs du jar pour ce qui y manque. */
     @Override
     public FileConfiguration getConfig() {
-        return settings != null ? settings : super.getConfig();
-    }
-
-    /** Relit config.yml : les options nouvelles du jar y sont ajoutées, les valeurs du serveur ne changent pas. */
-    public FileConfiguration loadSettings() {
-        settings = loadYaml("config.yml");
-        return settings;
-    }
-
-    /**
-     * Lit un fichier YAML du dossier du plugin et y ajoute les options nouvelles du jar. Un fichier illisible donne une
-     * configuration vide dont les valeurs viennent du jar ; /shmails reload vérifie les fichiers avant d'en arriver là.
-     */
-    public YamlConfiguration loadYaml(String name, String... contents) {
-        try {
-            return FichierConfig.charger(this, name, contents);
-        } catch (IOException | InvalidConfigurationException e) {
-            getLogger().severe(name + " illisible, valeurs du jar utilisées : " + e.getMessage());
-            YamlConfiguration empty = new YamlConfiguration();
-            InputStream jar = getResource(name);
-            if (jar != null) {
-                empty.setDefaults(YamlConfiguration.loadConfiguration(new InputStreamReader(jar, StandardCharsets.UTF_8)));
-            }
-            return empty;
-        }
+        return configManager.settings();
     }
 
     private void registerListeners() {
@@ -253,45 +185,29 @@ public class SHMails extends JavaPlugin {
         mailDialogs = new MailDialogs(this, forms);
     }
 
-    public void loadSpies() {
-        spiesFile = new File(getDataFolder(), "spies.yml");
-        if (!spiesFile.exists()) {
+    // Admins qui espionnent les mails : gardés dans spies.yml d'un démarrage à l'autre
+
+    private void loadSpies() {
+        File file = new File(getDataFolder(), "spies.yml");
+        for (String uuid : YamlConfiguration.loadConfiguration(file).getStringList("spying-admins")) {
             try {
-                spiesFile.createNewFile();
-            } catch (IOException e) {
-                getLogger().severe("Could not create spies.yml: " + e.getMessage());
-                return;
-            }
-        }
-        spiesConfig = YamlConfiguration.loadConfiguration(spiesFile);
-        List<String> spyUuidsAsStrings = spiesConfig.getStringList("spying-admins");
-        mailSpies.clear();
-        for (String uuidStr : spyUuidsAsStrings) {
-            try {
-                mailSpies.add(UUID.fromString(uuidStr));
+                mailSpies.add(UUID.fromString(uuid));
             } catch (IllegalArgumentException e) {
-                getLogger().warning("Invalid UUID found in spies.yml: " + uuidStr);
+                getLogger().warning("spies.yml : « " + uuid + " » n'est pas un UUID, ignoré.");
             }
         }
     }
 
-    public void saveSpies() {
-        if (spiesConfig == null || spiesFile == null) {
-            return;
-        }
-        List<String> spyUuidsAsStrings = mailSpies.stream()
-            .map(UUID::toString)
-            .collect(Collectors.toList());
-        spiesConfig.set("spying-admins", spyUuidsAsStrings);
-        try {
-            spiesConfig.save(spiesFile);
-        } catch (IOException e) {
-            getLogger().severe("Could not save spies.yml: " + e.getMessage());
-        }
-    }
-
-    public static SHMails getInstance() {
-        return instance;
+    private void saveSpies() {
+        YamlConfiguration spies = new YamlConfiguration();
+        spies.set("spying-admins", mailSpies.stream().map(UUID::toString).toList());
+        mailManager.later(() -> {
+            try {
+                spies.save(new File(getDataFolder(), "spies.yml"));
+            } catch (IOException e) {
+                getLogger().severe("Écriture de spies.yml impossible : " + e.getMessage());
+            }
+        });
     }
 
     public ConfigManager getConfigManager() {

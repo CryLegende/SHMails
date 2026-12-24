@@ -83,6 +83,11 @@ public class MailManager {
         this.datePattern = configManager.getDateFormat();
     }
 
+    /** Tâche de fichier faite sur le fil de stockage, dans l'ordre des demandes. */
+    public void later(Runnable task) {
+        storage.submit(task);
+    }
+
     /** Arrêt du plugin : termine les lectures et écritures déjà demandées. */
     public void stop() {
         if (!storage.stop(10)) {
@@ -311,7 +316,7 @@ public class MailManager {
             new MailSentEvent(author, names, draft.full()).callEvent();
             tellSpies(plugin.getMailSpies(), Bukkit::getPlayer, spyLine(configManager, author.getName(), names, draft.full()));
         }
-        if (!author.isOnline()) return;
+        if (!SHMails.isHere(author)) return;
         if (!sending.delivered.isEmpty()) {
             switch (draft.kind()) {
                 case ISLAND -> configManager.send(author, "island_mail_sent", "%members%",
@@ -567,17 +572,12 @@ public class MailManager {
     // ------------------------------------------------------------------ textes
 
     public synchronized String formatDate(long timestamp) {
-        try {
-            String pattern = datePattern;
-            if (dateFormat == null || !pattern.equals(dateFormatPattern)) {
-                dateFormat = new SimpleDateFormat(pattern);
-                dateFormatPattern = pattern;
-            }
-            return dateFormat.format(new Date(timestamp));
-        } catch (Exception e) {
-            plugin.getLogger().warning("Failed to format date: " + timestamp + " with format " + configManager.getDateFormat());
-            return "Date Error";
+        String pattern = datePattern;
+        if (dateFormat == null || !pattern.equals(dateFormatPattern)) {
+            dateFormat = new SimpleDateFormat(pattern);
+            dateFormatPattern = pattern;
         }
+        return dateFormat.format(new Date(timestamp));
     }
 
     /** Coupe le texte d'un mail en lignes d'au plus {@code maxLength} caractères (description de l'item). */

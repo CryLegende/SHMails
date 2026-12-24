@@ -5,19 +5,22 @@ import net.kyori.adventure.text.TextReplacementConfig;
 import net.kyori.adventure.text.event.ClickEvent;
 import net.kyori.adventure.text.event.HoverEvent;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
+import org.Cry_Legende.socle.Couleurs;
+import org.Cry_Legende.socle.FichierConfig;
 import org.Cry_Legende.socle.NomsJeu;
 import org.Cry_Legende.sHMails.SHMails;
-import org.Cry_Legende.sHMails.utils.ChatUtils;
 import org.bukkit.Material;
 import org.bukkit.Sound;
 import org.bukkit.command.CommandSender;
-import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 
-import java.io.File;
 import java.io.IOException;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Pattern;
@@ -31,62 +34,93 @@ public class ConfigManager {
     /** « [/mail] » dans un message : la commande devient cliquable, sans ses crochets. */
     private static final Pattern COMMAND = Pattern.compile("\\[(/[^\\[\\]]+)]");
 
-    private final SHMails plugin;
-    private volatile FileConfiguration config;
-    // Textes de messages.yml, remplacés d'un bloc à chaque chargement
-    private volatile FileConfiguration messages = new YamlConfiguration();
+    private static final String CONFIG_FILE = "config.yml";
+    private static final String DEFAULT_DATE_FORMAT = "dd/MM/yyyy 'à' HH:mm";
+    private static final String BAD_DATE_FORMAT = "date_format n'est pas un format de date (exemple : \"" + DEFAULT_DATE_FORMAT + "\")";
 
+    private final SHMails plugin;
+    // Remplacés d'un bloc à chaque chargement
+    private volatile FileConfiguration config;
+    private volatile FileConfiguration messages;
+
+    /** Démarrage : un fichier illisible est remplacé par celui du jar, et la console dit pourquoi. */
     public ConfigManager(SHMails plugin) {
         this.plugin = plugin;
-        this.config = plugin.loadSettings();
-        loadMessages();
-    }
-
-    /**
-     * Relit config.yml et messages.yml, déjà validés (rechargement) : un fichier invalide a été refusé avant. Les options
-     * nouvelles du jar y sont ajoutées.
-     */
-    public void reload() {
-        this.config = plugin.loadSettings();
-        loadMessages();
-    }
-
-    private void loadMessages() {
-        File file = new File(plugin.getDataFolder(), MESSAGES_FILE);
-        if (!file.exists()) {
-            plugin.saveResource(MESSAGES_FILE, false);
-            migrateMessagesFromConfig(file);
+        try {
+            this.config = read(CONFIG_FILE);
+        } catch (Refused e) {
+            plugin.getLogger().severe(e.getMessage() + " (valeurs du jar utilisées)");
+            this.config = jar(CONFIG_FILE);
         }
-        this.messages = plugin.loadYaml(MESSAGES_FILE);
-    }
-
-    /**
-     * Premier démarrage après la mise à jour : messages.yml est créé à partir du jar, puis les textes de l'ancienne
-     * section messages: de config.yml (ceux du serveur) y sont reportés. Cette section n'est plus lue ensuite.
-     */
-    private void migrateMessagesFromConfig(File target) {
-        File configFile = new File(plugin.getDataFolder(), "config.yml");
-        if (!configFile.isFile()) {
-            return;
-        }
-        ConfigurationSection old = YamlConfiguration.loadConfiguration(configFile).getConfigurationSection("messages");
-        if (old == null) {
-            return;
-        }
-        YamlConfiguration created = YamlConfiguration.loadConfiguration(target);
-        int moved = 0;
-        for (String key : old.getKeys(true)) {
-            if (!old.isConfigurationSection(key) && created.contains(key) && !created.isConfigurationSection(key)) {
-                created.set(key, old.get(key));
-                moved++;
-            }
+        if (!isDateFormat(config)) {
+            plugin.getLogger().severe(CONFIG_FILE + " : " + BAD_DATE_FORMAT + ", format habituel utilisé.");
+            config.set("date_format", DEFAULT_DATE_FORMAT);
         }
         try {
-            created.save(target);
-            plugin.getLogger().info("messages.yml créé : " + moved + " texte(s) repris de la section messages de config.yml.");
-        } catch (IOException e) {
-            plugin.getLogger().warning("messages.yml créé sans les textes de config.yml : " + e.getMessage());
+            this.messages = read(MESSAGES_FILE);
+        } catch (Refused e) {
+            plugin.getLogger().severe(e.getMessage() + " (textes du jar utilisés)");
+            this.messages = jar(MESSAGES_FILE);
         }
+    }
+
+    /** Un fichier que le rechargement refuse, et pourquoi. */
+    public static final class Refused extends Exception {
+
+        private final String file;
+        private final String detail;
+
+        private Refused(String file, Exception cause) {
+            super(cause instanceof InvalidConfigurationException ? cause.getMessage() : cause.toString(), cause);
+            this.file = file;
+            // La cause d'une erreur du socle dit la même chose sans le nom du fichier
+            this.detail = cause.getCause() instanceof InvalidConfigurationException named ? named.getMessage() : getMessage();
+        }
+
+        public String file() {
+            return file;
+        }
+
+        public String detail() {
+            return detail;
+        }
+    }
+
+    /** Relit config.yml et messages.yml. L'un des deux est invalide : rien ne change. */
+    public void reload() throws Refused {
+        FileConfiguration newConfig = read(CONFIG_FILE);
+        if (!isDateFormat(newConfig)) {
+            throw new Refused(CONFIG_FILE, new InvalidConfigurationException(BAD_DATE_FORMAT));
+        }
+        FileConfiguration newMessages = read(MESSAGES_FILE);
+        this.config = newConfig;
+        this.messages = newMessages;
+    }
+
+    /** Lit un fichier du dossier du plugin ; les options nouvelles du jar y sont ajoutées, les valeurs du serveur restent. */
+    private FileConfiguration read(String file) throws Refused {
+        try {
+            return FichierConfig.charger(plugin, file);
+        } catch (IOException | InvalidConfigurationException e) {
+            throw new Refused(file, e);
+        }
+    }
+
+    private static boolean isDateFormat(FileConfiguration config) {
+        try {
+            new SimpleDateFormat(config.getString("date_format", DEFAULT_DATE_FORMAT));
+            return true;
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
+    }
+
+    private FileConfiguration jar(String file) {
+        return YamlConfiguration.loadConfiguration(new InputStreamReader(plugin.getResource(file), StandardCharsets.UTF_8));
+    }
+
+    public FileConfiguration settings() {
+        return config;
     }
 
     // ------------------------------------------------------------------ textes
@@ -107,17 +141,17 @@ public class ConfigManager {
     }
 
     public String getPrefix() {
-        return ChatUtils.color(config.getString("plugin_prefix", "&7[&bSHMails&7] "));
+        return Couleurs.codes(config.getString("plugin_prefix", ""));
     }
 
     /** Message de chat de messages.yml, avec le préfixe du plugin et ses couleurs. */
     public String getMessage(String path, String... replacements) {
         String message = messages.getString(path);
         if (message == null) {
-            plugin.getLogger().warning("Message not found in messages.yml: " + path);
-            message = "&cMissing message: " + path;
+            plugin.getLogger().warning("messages.yml : il manque « " + path + " ».");
+            message = "&cTexte manquant : " + path;
         }
-        return getPrefix() + ChatUtils.color(fill(message, replacements));
+        return getPrefix() + Couleurs.codes(fill(message, replacements));
     }
 
     /** Envoie un message de messages.yml ; chaque [/commande] y devient cliquable. Un message vide n'est pas envoyé. */
@@ -144,18 +178,18 @@ public class ConfigManager {
     public String getRawMessage(String path, String... replacements) {
         String message = rawText(path);
         if (message == null) {
-            plugin.getLogger().warning("Raw message/GUI item string not found: " + path);
-            message = "&cMissing string: " + path;
+            plugin.getLogger().warning("Texte introuvable dans " + (path.startsWith("gui.") ? CONFIG_FILE : MESSAGES_FILE) + " : " + path);
+            message = "&cTexte manquant : " + path;
         }
-        return ChatUtils.color(fill(message, replacements));
+        return Couleurs.codes(fill(message, replacements));
     }
 
     public List<String> getFormattedLore(String path, String... replacements) {
         List<String> lore = config.getStringList(path);
         if (lore.isEmpty()) {
-            plugin.getLogger().warning("Lore not found in config for path: " + path);
+            plugin.getLogger().warning("config.yml : la description « " + path + " » est vide ou absente.");
         }
-        return lore.stream().map(line -> fill(ChatUtils.color(line), replacements)).collect(Collectors.toCollection(ArrayList::new));
+        return lore.stream().map(line -> fill(Couleurs.codes(line), replacements)).collect(Collectors.toCollection(ArrayList::new));
     }
 
     /** Un nombre et son mot, au singulier ou au pluriel (« 1 mail », « 3 mails ») : words.&lt;mot&gt; de messages.yml. */
@@ -207,7 +241,7 @@ public class ConfigManager {
     }
 
     public String getDateFormat() {
-        return config.getString("date_format", "dd/MM/yyyy 'à' HH:mm");
+        return config.getString("date_format", DEFAULT_DATE_FORMAT);
     }
 
     /** Mails dans des fichiers (storage_type: yaml) et non dans shmails.db. */
@@ -263,15 +297,13 @@ public class ConfigManager {
         }
         try {
             String[] parts = soundString.split(";");
-            Sound sound = NomsJeu.son(parts[0], null, null);
-            if (sound == null) {
-                throw new IllegalArgumentException("unknown sound " + parts[0]);
-            }
+            Sound sound = NomsJeu.son(parts[0], plugin.getLogger(), "config.yml, sounds." + soundKey);
+            if (sound == null) return;
             float volume = (parts.length > 1) ? Float.parseFloat(parts[1]) : 1.0f;
             float pitch = (parts.length > 2) ? Float.parseFloat(parts[2]) : 1.0f;
             player.playSound(player.getLocation(), sound, volume, pitch);
-        } catch (IllegalArgumentException e) {
-            plugin.getLogger().warning("Invalid sound configuration for key '" + soundKey + "': " + soundString + " - " + e.getMessage());
+        } catch (NumberFormatException e) {
+            plugin.getLogger().warning("config.yml, sounds." + soundKey + " : volume ou hauteur illisible « " + soundString + " » (NOM;volume;hauteur).");
         }
     }
 
@@ -292,13 +324,9 @@ public class ConfigManager {
 
     /** Matière d'un item de menu ; un nom inconnu est signalé et remplacé par du papier. */
     public Material getMaterial(String path) {
-        String name = config.getString(path);
-        Material material = name == null ? null : Material.matchMaterial(name);
-        if (material == null) {
-            plugin.getLogger().warning("Matière inconnue pour " + path + " : " + name + " (papier à la place)");
-            return Material.PAPER;
-        }
-        return material;
+        Material material = NomsJeu.materiau(config.getString(path), plugin.getLogger(), "config.yml, " + path);
+        // Un bloc qui ne se tient pas en main (eau, feu) ferait échouer l'ouverture du menu
+        return material == null || !material.isItem() ? Material.PAPER : material;
     }
 
     /** Cases d'une liste de config.yml, « 11-15,20-24 », sans celles qui dépassent du menu. */
@@ -315,7 +343,7 @@ public class ConfigManager {
                     slots.add(slot);
                 }
             } catch (NumberFormatException e) {
-                plugin.getLogger().warning("Invalid slot range in " + path + ": " + part);
+                plugin.getLogger().warning("config.yml, " + path + " : cases illisibles « " + part + " » (exemple : 11-15,20-24).");
             }
         }
         return slots;

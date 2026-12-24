@@ -86,7 +86,8 @@ public class AdminMailCommand implements CommandExecutor, TabCompleter {
                     configManager.playSound(playerSender, "action_error");
                     return true;
                 }
-                configManager.send(sender, "admin_view_opening", "%player%", targetPlayerView.getName() != null ? targetPlayerView.getName() : "Inconnu");
+                configManager.send(sender, "admin_view_opening", "%player%",
+                    targetPlayerView.getName() != null ? targetPlayerView.getName() : configManager.getRawMessage("unknown_name"));
                 guiManager.openBox(playerSender, targetPlayerView.getUniqueId(), 1);
                 break;
 
@@ -121,7 +122,7 @@ public class AdminMailCommand implements CommandExecutor, TabCompleter {
                     configManager.send(sender, "admin_config_reloaded");
                     configManager.send(sender, "admin_reload_note");
                     if (playerSender != null) configManager.playSound(playerSender, "reload");
-                    plugin.getLogger().info("Configuration reloaded by " + sender.getName());
+                    plugin.getLogger().info("Configuration rechargée par " + sender.getName() + ".");
                 }
                 break;
 

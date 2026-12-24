@@ -6,7 +6,7 @@
 
 *Boîte aux lettres en jeu (/mail) : envoi, réponse, archives, notification à la connexion et outils staff.*
 
-<img src="https://img.shields.io/badge/Paper-26.3-f2a900?style=for-the-badge" alt="Paper 26.3"> <img src="https://img.shields.io/badge/Java-25-e76f00?style=for-the-badge" alt="Java 25"> <img src="https://img.shields.io/badge/SkyHand-Opale-3aa655?style=for-the-badge" alt="SkyHand Opale">
+<img src="https://img.shields.io/badge/Paper-26.4-f2a900?style=for-the-badge" alt="Paper 26.4"> <img src="https://img.shields.io/badge/Java-25-e76f00?style=for-the-badge" alt="Java 25"> <img src="https://img.shields.io/badge/SkyHand-Opale-3aa655?style=for-the-badge" alt="SkyHand Opale">
 
 </div>
 
@@ -78,8 +78,6 @@ plugins/SHMails/
 ├── <a href="src/main/resources/messages.yml">messages.yml</a>    messages du plugin
 └── <a href="src/main/resources/config.yml">config.yml</a>      limites, archives, signalement, sons, fenêtres et menus
 </pre>
-
-Au premier démarrage, `messages.yml` est créé à partir de la section `messages` de l'ancien `config.yml` si elle existe, puis complété par les valeurs du jar. Cette section n'est plus lue ensuite.
 
 ## Compilation
 

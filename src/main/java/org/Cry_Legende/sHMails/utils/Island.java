@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.logging.Level;
+import java.util.logging.Logger;
 
 /** Membres de l'île d'un joueur, lus dans SuperiorSkyblock2. Sans lui, personne n'a d'île ici. */
 public final class Island {
@@ -17,14 +18,14 @@ public final class Island {
     }
 
     /** Les autres membres de l'île du joueur, chef compris, connectés ou non ; vide s'il est seul ou sans île. */
-    public static List<Recipient> otherMembers(UUID player) {
+    public static List<Recipient> otherMembers(UUID player, Logger logger) {
         if (!Bukkit.getPluginManager().isPluginEnabled("SuperiorSkyblock2")) {
             return List.of();
         }
         try {
             return Link.otherMembers(player);
         } catch (LinkageError | RuntimeException e) {
-            Bukkit.getLogger().log(Level.WARNING, "[SHMails] Membres de l'île illisibles dans SuperiorSkyblock2", e);
+            logger.log(Level.WARNING, "Membres de l'île illisibles dans SuperiorSkyblock2", e);
             return List.of();
         }
     }

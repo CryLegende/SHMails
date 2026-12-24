@@ -60,7 +60,7 @@ final class YamlStore implements MailStore {
                         mail.getLong("timestamp"), mail.getBoolean("island"), mail.getLong("repliedAt"),
                         mail.getLong("archivedAt"), mail.getLong("reportedAt"), mail.getLong("reportClosedAt")));
                 } catch (IllegalArgumentException e) {
-                    logger.warning("Failed to load mail entry (ID: " + key + ") for " + owner + " from YAML: " + e.getMessage());
+                    logger.warning("Mail " + key + " de " + owner + " illisible, ignoré : " + e.getMessage());
                 }
             }
         }

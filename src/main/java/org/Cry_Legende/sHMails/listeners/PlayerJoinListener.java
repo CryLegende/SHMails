@@ -19,7 +19,6 @@ public class PlayerJoinListener implements Listener {
     private final ConfigManager configManager;
     private final GUIManager guiManager;
 
-
     public PlayerJoinListener(SHMails plugin) {
         this.plugin = plugin;
         this.mailManager = plugin.getMailManager();
@@ -33,7 +32,7 @@ public class PlayerJoinListener implements Listener {
         Player player = event.getPlayer();
         mailManager.load(player.getUniqueId(), () -> {
             long delay = configManager.getLoginNotificationDelayTicks();
-            if (delay >= 0 && player.isOnline()) {
+            if (delay >= 0 && SHMails.isHere(player)) {
                 plugin.getServer().getScheduler().runTaskLater(plugin, () -> remind(player), delay);
             }
         }, null);
@@ -41,7 +40,7 @@ public class PlayerJoinListener implements Listener {
 
     /** Mails auxquels le joueur n'a pas répondu (les archives ne comptent pas) et, pour le staff, mails signalés à lire. */
     private void remind(Player player) {
-        if (!player.isOnline()) return;
+        if (!SHMails.isHere(player)) return;
         int unanswered = mailManager.countUnanswered(player.getUniqueId());
         int reports = player.hasPermission(GUIManager.REPORTS_PERMISSION) ? mailManager.getOpenReports() : 0;
         if (unanswered > 0) {

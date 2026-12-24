@@ -166,7 +166,7 @@ public final class MailDialogs {
     }
 
     public void composeToIsland(Player author) {
-        List<Recipient> members = Island.otherMembers(author.getUniqueId());
+        List<Recipient> members = Island.otherMembers(author.getUniqueId(), plugin.getLogger());
         Map<String, Component> title = Map.of("members", Component.text(config.count("member", members.size())));
         // Les membres sont relus à l'envoi : un joueur parti de l'île entre-temps ne reçoit rien
         if (compose(author, "ile", title, Draft.Kind.ISLAND, false, (values, refuse) -> islandMembers(author), null, Map.of())) return;
@@ -177,7 +177,7 @@ public final class MailDialogs {
     }
 
     private List<Recipient> islandMembers(Player author) {
-        List<Recipient> members = Island.otherMembers(author.getUniqueId());
+        List<Recipient> members = Island.otherMembers(author.getUniqueId(), plugin.getLogger());
         if (!members.isEmpty()) return members;
         close(author);
         config.send(author, "no_island_members");

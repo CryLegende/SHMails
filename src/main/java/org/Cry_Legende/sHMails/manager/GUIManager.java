@@ -66,7 +66,7 @@ public class GUIManager {
     private void withMails(Player viewer, UUID owner, Runnable show) {
         mailManager.load(owner, () -> {
             // Parti pendant la lecture de la boîte : rien à afficher ni à retenir pour lui
-            if (!viewer.isOnline()) return;
+            if (!SHMails.isHere(viewer)) return;
             UUID previous = viewer.getUniqueId().equals(owner)
                 ? viewingMailboxOwner.remove(viewer.getUniqueId())
                 : viewingMailboxOwner.put(viewer.getUniqueId(), owner);
@@ -300,7 +300,7 @@ public class GUIManager {
 
     /** Choix du destinataire : les membres de l'île, puis les autres joueurs connectés. */
     public void openWrite(Player viewer, int askedPage) {
-        List<Recipient> members = Island.otherMembers(viewer.getUniqueId());
+        List<Recipient> members = Island.otherMembers(viewer.getUniqueId(), plugin.getLogger());
         List<Contact> contacts = contacts(viewer, members);
         List<Integer> slots = configManager.getSlots("gui.write.slots");
         int pages = pages(contacts.size(), slots.size());
@@ -363,7 +363,7 @@ public class GUIManager {
     /** Mails signalés que le staff n'a pas encore lus, du plus ancien signalement au plus récent. */
     public void openReports(Player viewer, int askedPage) {
         mailManager.loadOpenReports(reports -> {
-            if (!viewer.isOnline()) return;
+            if (!SHMails.isHere(viewer)) return;
             List<Integer> slots = configManager.getSlots("gui.mail_slots");
             int pages = pages(reports.size(), slots.size());
             int page = clamp(askedPage, pages);
@@ -480,7 +480,7 @@ public class GUIManager {
             }
         }
         Bukkit.getScheduler().runTask(plugin, () -> {
-            if (viewer.isOnline()) {
+            if (SHMails.isHere(viewer)) {
                 viewer.openInventory(menu.getInventory());
             }
         });
